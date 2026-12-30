@@ -178,7 +178,7 @@ Two app display faults were found and fixed in this branch:
 
 ## Notes that may help the other assistant
 
-- The repository is `Mark56-mn/OPPA`; the default branch is `main`.
+- The repository is `oppatechng-afk/OPPA`; the default branch is `main`.
 - The project notes name the planned hosting: Render for the server, Supabase for the database, Vercel for web pages, Cloudflare at the edge. None of these was checked from here.
 - Earlier notes also list these items as deliberately not done: phone push notifications, refunds sent back to a bank or card by the payment company, and WhatsApp features (planned for a later version only).
 - I found no other projects in this workspace.
