@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 import "../../core/connectivity_service.dart";
 import "../../core/session_store.dart";
@@ -96,7 +96,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
-          OppaSectionTitle("Language"),
+          const OppaSectionTitle("Language"),
           Text(
               "Used for voice input and translations. English works everywhere.",
               style: theme.textTheme.bodySmall?.copyWith(color: ext.muted)),
@@ -122,7 +122,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          OppaSectionTitle("Notifications"),
+          const OppaSectionTitle("Notifications"),
           if (_prefsLoading)
             const Padding(
               padding: EdgeInsets.all(16),
@@ -150,7 +150,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           const SizedBox(height: 24),
-          OppaSectionTitle("Data & battery"),
+          const OppaSectionTitle("Data & battery"),
           OppaPanel(
             padding: const EdgeInsets.symmetric(vertical: 4),
             color: ext.elevated,
@@ -168,13 +168,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          OppaSectionTitle("Appearance"),
+          const OppaSectionTitle("Appearance"),
           ThemePicker(
             selected: widget.themeId,
             onThemeChanged: widget.onThemeChanged,
           ),
           const SizedBox(height: 24),
-          OppaSectionTitle("About"),
+          const OppaSectionTitle("About"),
           OppaPanel(
             padding: const EdgeInsets.all(16),
             color: ext.elevated,

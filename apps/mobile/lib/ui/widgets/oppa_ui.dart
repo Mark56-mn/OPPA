@@ -1,6 +1,6 @@
 import "dart:math" as math;
 
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 import "../../design/oppa_themes.dart";
 
@@ -453,6 +453,15 @@ class _Glow extends StatelessWidget {
 }
 
 /// Formats integer minor units (kobo) as naira: 125000 → "₦ 1,250.00".
+/// Reads a minor-unit amount from API JSON. Postgres bigint values arrive as
+/// numeric strings, so accept int, num and String.
+int oppaMinor(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? 0;
+  return 0;
+}
+
 String oppaMoney(num minor, {bool symbol = true}) {
   final value = minor / 100;
   final fixed = value.toStringAsFixed(2);

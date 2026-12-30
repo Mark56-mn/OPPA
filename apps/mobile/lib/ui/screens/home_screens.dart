@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 import "../../core/connectivity_service.dart";
 import "../../core/screen_data.dart";
@@ -153,7 +153,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             _BalanceCard(state: _walletState, onRetry: _load),
             const SizedBox(height: 20),
-            OppaSectionTitle("Quick actions"),
+            const OppaSectionTitle("Quick actions"),
             OppaPanel(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
               color: ext.elevated,
@@ -634,7 +634,8 @@ class _ConnectScreenState extends State<ConnectScreen> {
                                       child: Row(
                                         children: [
                                           OppaAvatar(
-                                            name: "${c["displayName"] ?? c["userId"] ?? "?"}",
+                                            name:
+                                                "${c["nickname"] ?? c["displayName"] ?? c["phone"] ?? c["userId"] ?? "?"}",
                                             size: 46,
                                           ),
                                           const SizedBox(width: 12),
@@ -644,7 +645,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                                                   CrossAxisAlignment.start,
                                               children: [
                                                 Text(
-                                                    "${c["displayName"] ?? c["userId"] ?? "Unknown"}",
+                                                    "${c["nickname"] ?? c["displayName"] ?? c["userId"] ?? "Unknown"}",
                                                     style: theme
                                                         .textTheme.bodyLarge
                                                         ?.copyWith(
@@ -767,7 +768,7 @@ class _ShopScreenState extends State<ShopScreen> {
       builder: (context) => AlertDialog(
         title: const Text("Confirm order"),
         content: Text(
-            "Order ${product["name"]} for ${oppaMoney((product["priceMinor"] as num? ?? 0))}?\n\nPayment comes from your OPPA wallet."),
+            "Order ${product["name"]} for ${oppaMoney(oppaMinor(product["priceMinor"]))}?\n\nPayment comes from your OPPA wallet."),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -925,7 +926,7 @@ class _ShopScreenState extends State<ShopScreen> {
                                                                 FontWeight.w700)),
                                                 const SizedBox(height: 2),
                                                 Text(
-                                                    oppaMoney((p["priceMinor"] as num? ?? 0)),
+                                                    oppaMoney(oppaMinor(p["priceMinor"])),
                                                     style: theme.textTheme.bodyMedium
                                                         ?.copyWith(
                                                             color: ext.gradient[0],

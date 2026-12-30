@@ -11,3 +11,6 @@ package-lock.json
 apps/mobile/.dart_tool/
 apps/mobile/build/
 apps/mobile/.flutter-plugins-dependencies
+
+# Android build output
+apps/mobile/android/build/

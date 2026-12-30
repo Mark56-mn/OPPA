@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 import "../../core/connectivity_service.dart";
 import "../../core/device_key_manager.dart";
@@ -188,7 +188,7 @@ class _WalletScreenState extends State<WalletScreen> {
               onSend: _transfer,
             ),
             const SizedBox(height: 24),
-            OppaSectionTitle("Recent transactions"),
+            const OppaSectionTitle("Recent transactions"),
             _buildHistory(theme, ext),
           ],
         ),
@@ -305,7 +305,7 @@ class _BalanceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final ext = context.oppa;
-    final onCard = Colors.white;
+    const onCard = Colors.white;
 
     Widget action({required IconData icon, required String label, required VoidCallback onTap}) {
       return Expanded(
@@ -383,13 +383,13 @@ class _BalanceCard extends StatelessWidget {
                       color: Colors.white.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: Row(
+                    child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.account_balance_wallet_rounded,
+                        Icon(Icons.account_balance_wallet_rounded,
                             size: 14, color: Colors.white),
-                        const SizedBox(width: 4),
-                        const Text("NGN",
+                        SizedBox(width: 4),
+                        Text("NGN",
                             style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w700,

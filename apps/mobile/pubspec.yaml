@@ -21,6 +21,7 @@ dependencies:
   speech_to_text: ^6.6.0
   flutter_tts: ^4.2.0
 
+  material_ui: any
 dev_dependencies:
   flutter_test:
     sdk: flutter

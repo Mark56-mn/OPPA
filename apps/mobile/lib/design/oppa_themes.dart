@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:flutter/services.dart";
 
 /// The three OPPA themes (see OPPA_UI_UX_MASTER_DNA.md). Theme changes visual
@@ -487,8 +487,8 @@ ThemeData buildOppaTheme(OppaTokens t, {Brightness? brightness}) {
       unselectedLabelStyle:
           const TextStyle(fontWeight: FontWeight.w500, fontSize: 11),
     ),
-    badgeTheme: BadgeThemeData(
-      backgroundColor: const Color(0xFFF0478F),
+    badgeTheme: const BadgeThemeData(
+      backgroundColor: Color(0xFFF0478F),
       textColor: Colors.white,
       smallSize: 8,
     ),

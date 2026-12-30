@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 import "../../core/api_client.dart";
 import "../../core/connectivity_service.dart";
@@ -197,12 +197,16 @@ class ChatThreadScreen extends StatefulWidget {
     required this.messages,
     required this.calls,
     required this.connectivity,
+    this.profiles,
   });
 
   final Map conversation;
   final MessagesRepository messages;
   final CallsRepository calls;
   final ConnectivityService connectivity;
+
+  /// Used only to learn the signed-in user's id, so own messages align right.
+  final ProfileRepository? profiles;
 
   @override
   State<ChatThreadScreen> createState() => _ChatThreadScreenState();
@@ -221,6 +225,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   // they were rendered into, so a translate action is one tap and repeatable.
   final Map<String, TranslationResult> _translations = {};
   String _myTranslateTarget = "en";
+  String? _myUserId;
 
   String get _conversationId => widget.conversation["id"] as String;
 
@@ -228,6 +233,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   void initState() {
     super.initState();
     _load();
+    _loadMyId();
     _checkIncomingCall();
     _voice.ensureReady();
     _controller.addListener(() => setState(() {}));
@@ -275,6 +281,13 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
               kind: "${c["kind"] ?? "audio"}")));
       return;
     }
+  }
+
+  Future<void> _loadMyId() async {
+    final r = await widget.profiles?.mine();
+    if (!mounted || r == null || !r.isSuccess || r.body is! Map) return;
+    final id = (r.body as Map)["userId"] ?? (r.body as Map)["id"];
+    if (id is String && id.isNotEmpty) setState(() => _myUserId = id);
   }
 
   Future<void> _load() async {
@@ -501,8 +514,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
                         itemBuilder: (context, i) {
                           final m = _history[i];
-                          final isMine =
-                              m["senderUserId"] != null && m["mine"] == true;
+                          final isMine = m["mine"] == true ||
+                              (_myUserId != null &&
+                                  m["senderUserId"] == _myUserId);
                           return _MessageBubble(
                             message: m,
                             isMine: isMine,

@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:flutter/services.dart";
 
 import "../../core/device_key_manager.dart";
@@ -185,7 +185,7 @@ class _AuthGateState extends State<AuthGate> {
                         ),
                       const Spacer(),
                       if (_step != _AuthStep.phone)
-                        OppaWordmark(fontSize: 18),
+                        const OppaWordmark(fontSize: 18),
                     ],
                   ),
                 ),
@@ -242,7 +242,7 @@ class _AuthGateState extends State<AuthGate> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 10),
-          Center(child: OppaWordmark(fontSize: 32)),
+          const Center(child: OppaWordmark(fontSize: 32)),
           const SizedBox(height: 24),
           Text("Welcome to OPPA",
               textAlign: TextAlign.center,

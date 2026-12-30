@@ -72,32 +72,38 @@ The app a person installs on an Android phone. It lets a person sign in with a p
 
 ## 3. STAGE
 
-Partially built. All the screens and logic are written. The app has never been built into a file that can be installed on a phone.
+Partially built. Screens and logic are written, the OPPA PULSE look and app icon are added, and the app runs as a web build against a local server. It has not yet been built into an Android install file.
 
 ## 4. WHAT WORKS
 
-- Earlier project notes say the app's code check found no issues and 19 automated tests passed on 7 and 8 September 2026. I did not re-run them today because the phone-app tool set (Flutter) is not installed in this workspace. So this is UNVERIFIED here.
-- In this workspace today: the app has not been built, installed or opened. UNVERIFIED.
+Checked on 30 December 2026 with Flutter 3.50.4:
+
+- The app's code check (`flutter analyze`) finds 0 issues.
+- 19 of 19 automated tests pass (`flutter test`).
+- A release web build succeeds. With it I opened the app in a browser at phone size, signed in with a real phone code from a local server, and viewed: onboarding, home, chats, a chat thread, notifications, wallet, profile, settings, workspace switcher, business dashboard, orders, products, business analytics and contacts. Data came from the real API and a local Postgres database.
+- The app icon and Android platform files are in the app folder.
+
+Not checked, so treated as UNVERIFIED:
+
+- Android install file (APK). The build stops at the speech-to-text plugin `speech_to_text` 6.6.0, which asks for a plugin store (`jcenter`) that Gradle 9 no longer has. Flutter 3.50 needs Gradle 9.3.1 or newer.
+- Running on a real phone, real call audio and video, and the offline queue on a phone.
 
 ## 5. WHAT IS BLOCKED
 
-- Building the app. Unblocked by: a computer with the Flutter tools and Android tools installed runs the build.
-- The app folder has no Android platform files. Unblocked by: generating them in that same environment.
+- Android build. Unblocked by: raising `speech_to_text` to version 7.x (or another plugin that works with Gradle 9) and checking the voice code still fits.
 - Signing in on a phone. Unblocked by: the server being online and able to send real SMS codes (see the server entry).
 - Real call audio and video. Unblocked by: two real devices, plus a relay server for calls between networks.
 - Adding the app to a phone store. Unblocked by: a built, signed app file and a store account. UNKNOWN which store or account the owner plans to use.
 
 ## 6. EFFORT TO FINISH
 
-1. Set up a computer with the Flutter and Android tools.
-2. Add the Android platform files to the app folder.
-3. Run the app's code check and tests; fix what appears.
-4. Build an installable app file for Android.
-5. Install it on a real phone and point it at a running server.
-6. Walk the main path: sign in, change profile, chat, send money, pay a business, start and answer a call, sign out.
-7. Test the offline queue on the phone by turning the network off and on.
-8. Test a real call between two phones.
-9. Sign the app and prepare store listing items.
+1. Raise `speech_to_text` to 7.x and fix any voice code that breaks.
+2. Build an installable app file for Android (`flutter build apk --release`).
+3. Install it on a real phone and point it at a running server.
+4. Walk the main path: sign in, change profile, chat, send money, pay a business, start and answer a call, sign out.
+5. Test the offline queue on the phone by turning the network off and on.
+6. Test a real call between two phones.
+7. Sign the app and prepare store listing items.
 
 ## 7. WHY IT MATTERS
 
@@ -115,11 +121,16 @@ One public web page that explains what OPPA is, states its trust and safety rule
 
 ## 3. STAGE
 
-Prototype. One page of text and layout exists.
+Built, not yet published. The page was rebuilt on 30 December 2026 in the OPPA PULSE look (dark purple, orb logo, phone picture, features, trust, privacy, support).
 
 ## 4. WHAT WORKS
 
-UNVERIFIED. I did not open the page in a browser or put it online. The page file exists in the workspace.
+Checked on 30 December 2026: the page opens in a browser, shows the orb logo, headline, phone picture and all sections, with no broken pictures and no side-scroll at desktop and phone widths.
+
+Not checked, so treated as UNVERIFIED:
+
+- The page is not published on the internet.
+- The text is not reviewed by the owner.
 
 ## 5. WHAT IS BLOCKED
 
@@ -128,10 +139,9 @@ UNVERIFIED. I did not open the page in a browser or put it online. The page file
 
 ## 6. EFFORT TO FINISH
 
-1. Open the page in a browser and check the text and layout.
-2. Confirm the privacy, support and safety statements match how the product really behaves.
-3. Publish the page on the owner's web host.
-4. Connect the public address to the page.
+1. Confirm the privacy, support and safety statements match how the product really behaves.
+2. Publish the page on the owner's web host.
+3. Connect the public address to the page.
 
 ## 7. WHY IT MATTERS
 
@@ -147,9 +157,30 @@ It gives a new person a place to check what OPPA is before installing the app, a
 
 ---
 
+---
+
+## Server findings from 30 December 2026 (local run, not fixed yet)
+
+I ran the server against a local Postgres database with all 22 updates applied and a stand-in SMS endpoint.
+
+Two real faults showed up:
+
+1. Asking for a sign-in code fails with a server error. The server writes the SMS attempt with the text `unattributed` into a column that only takes an ID (`challenge_id` in `oppa_sms_delivery_attempts`). The code still sends the SMS, but the reply is an error.
+2. Creating a business fails with a server error. `createBusiness` writes the business ID instead of the owner's user ID into `oppa_business_staff.user_id`, so the database refuses it.
+
+For the local check only, I worked around both in the local database (made that column text, and inserted the business row by hand). The repository code is not changed for these two faults.
+
+Two app display faults were found and fixed in this branch:
+
+- Own chat messages showed on the left like other people's messages. The app now gets the signed-in user's ID and aligns own messages right.
+- The business Products tab and the shop list showed a grey screen. Prices come from the server as text, and the app now reads them as numbers. Contact rows now show the saved nickname instead of a long user ID.
+
+---
+
 ## Notes that may help the other assistant
 
 - The repository is `Mark56-mn/OPPA`; the default branch is `main`.
 - The project notes name the planned hosting: Render for the server, Supabase for the database, Vercel for web pages, Cloudflare at the edge. None of these was checked from here.
 - Earlier notes also list these items as deliberately not done: phone push notifications, refunds sent back to a bank or card by the payment company, and WhatsApp features (planned for a later version only).
 - I found no other projects in this workspace.
+- Last full check of the phone app and web page: 30 December 2026. Latest work is on branch `freebuff/3ead87b00d19d36ac453ee12`, pull request #8.

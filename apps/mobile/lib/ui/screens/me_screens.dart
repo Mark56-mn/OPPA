@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:flutter/services.dart" show FilteringTextInputFormatter;
 
 import "../../core/connectivity_service.dart";
@@ -177,7 +177,7 @@ class _MeScreenState extends State<MeScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          OppaSectionTitle("Profile"),
+          const OppaSectionTitle("Profile"),
           OppaPanel(
             padding: const EdgeInsets.all(16),
             color: ext.elevated,
@@ -212,7 +212,7 @@ class _MeScreenState extends State<MeScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          OppaSectionTitle("OPPA ID"),
+          const OppaSectionTitle("OPPA ID"),
           OppaPanel(
             padding: const EdgeInsets.all(16),
             color: ext.elevated,
@@ -267,25 +267,25 @@ class _MeScreenState extends State<MeScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          OppaSectionTitle("Appearance"),
+          const OppaSectionTitle("Appearance"),
           ThemePicker(
             selected: widget.themeId,
             onThemeChanged: widget.onThemeChanged,
           ),
           const SizedBox(height: 24),
-          OppaSectionTitle("Security"),
+          const OppaSectionTitle("Security"),
           OppaPanel(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             color: ext.elevated,
             child: Column(
               children: [
-                _InfoRow(
+                const _InfoRow(
                   icon: Icons.phonelink_lock_outlined,
                   title: "Devices are bound to your account",
                   subtitle: "Sessions only work on registered devices.",
                 ),
                 Divider(height: 1, color: ext.border),
-                _InfoRow(
+                const _InfoRow(
                   icon: Icons.key_outlined,
                   title: "Sensitive actions need step-up",
                   subtitle: "Transfers and reversals require device verification.",

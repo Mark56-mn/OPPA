@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 import "../../core/connectivity_service.dart";
 import "../../core/session_store.dart";
@@ -277,15 +277,15 @@ class _BusinessDashboardScreenState extends State<BusinessDashboardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          const Row(
                             children: [
-                              const Expanded(
+                              Expanded(
                                 child: OppaIconBadge(
                                     icon: Icons.storefront_rounded,
                                     color: Colors.white,
                                     size: 46),
                               ),
-                              const OppaPill(
+                              OppaPill(
                                   label: "Active",
                                   color: Colors.white,
                                   icon: Icons.verified_rounded),
@@ -658,8 +658,7 @@ class _BusinessProductsScreenState extends State<BusinessProductsScreen> {
                                               overflow: TextOverflow.ellipsis),
                                           const SizedBox(height: 2),
                                           Text(
-                                              _naira((p["priceMinor"] as num? ?? 0)
-                                                  .toInt()),
+                                              _naira(oppaMinor(p["priceMinor"])),
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .bodyMedium

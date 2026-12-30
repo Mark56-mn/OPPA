@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 import "../core/connectivity_service.dart";
 import "../core/outbound_queue.dart";
@@ -122,7 +122,8 @@ class HomeShell extends StatelessWidget {
                                     conversation: c,
                                     messages: messages,
                                     calls: calls,
-                                    connectivity: connectivity))),
+                                    connectivity: connectivity,
+                                    profiles: profiles))),
                       ),
                       WalletScreen(
                           wallet: wallet,
