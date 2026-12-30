@@ -2,7 +2,7 @@
 
 **Status:** ACTIVE V1 MASTER SPEC
 **Last reviewed:** 2026-09-04
-**Repository:** `Mark56-mn/OPPA`
+**Repository:** `oppatechng-afk/OPPA`
 
 ## 0. PRODUCT DIRECTIVE
 

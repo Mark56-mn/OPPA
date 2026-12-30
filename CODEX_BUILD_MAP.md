@@ -1,7 +1,7 @@
 # OPPA — CURRENT BUILD MAP & CODEX EXECUTION PLAN
 
 **Last reviewed:** 2026-09-04
-**Repository:** `Mark56-mn/OPPA`
+**Repository:** `oppatechng-afk/OPPA`
 
 ## 1. READ FIRST
 
