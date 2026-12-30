@@ -57,7 +57,8 @@ export class OtpService {
     try {
       const input: SendSmsInput = {
         to: phone,
-        message: `Your OPPA verification code is ${otp}. It expires in 5 minutes.`
+        message: `Your OPPA verification code is ${otp}. It expires in 5 minutes.`,
+        challengeId: challenge.id
       };
       const result = await this.sms.send(input);
 

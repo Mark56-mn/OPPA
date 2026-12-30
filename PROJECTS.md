@@ -26,7 +26,7 @@ Checked and seen to pass today:
 - The server's code passes its strict code check (the step that finds type mistakes).
 - 154 automated tests pass and 0 fail. They cover login, accounts, devices, messages, wallet, payments, business orders, calls set-up, safety checks, staff control area, SMS failover and payment webhook handling. These tests use stand-in versions of the database and outside companies.
 - The server starts without a database and answers its public "health" check with a success reply.
-- 22 database update files exist. A runner exists to apply them in order.
+- 23 database update files exist (0023 added on 30 December 2026). A runner exists to apply them in order.
 
 Not checked today, so treated as UNVERIFIED:
 
@@ -72,38 +72,39 @@ The app a person installs on an Android phone. It lets a person sign in with a p
 
 ## 3. STAGE
 
-Partially built. Screens and logic are written, the OPPA PULSE look and app icon are added, and the app runs as a web build against a local server. It has not yet been built into an Android install file.
+Built, not yet installed on a phone. Screens and logic are written, the OPPA PULSE look and app icon are added, it runs as a web build against a local server, and a release Android file (APK) now builds.
 
 ## 4. WHAT WORKS
 
-Checked on 30 December 2026 with Flutter 3.50.4:
+Checked on 30 December 2026 with Flutter 3.50.4 and Android SDK 36:
 
 - The app's code check (`flutter analyze`) finds 0 issues.
 - 19 of 19 automated tests pass (`flutter test`).
 - A release web build succeeds. With it I opened the app in a browser at phone size, signed in with a real phone code from a local server, and viewed: onboarding, home, chats, a chat thread, notifications, wallet, profile, settings, workspace switcher, business dashboard, orders, products, business analytics and contacts. Data came from the real API and a local Postgres database.
-- The app icon and Android platform files are in the app folder.
+- A release APK builds: `app-release.apk`, 21.2 MB, app name `OPPA`, package `online.oppa.oppa_mobile`, version 1.0.0. The file is kept at `preview/oppa-release.apk`. It is signed with the test key that comes with the build setup, not a store key.
+- The Android build needed `speech_to_text` raised from 6.6.0 to 7.5.0 (6.6.0 used `jcenter`, which Gradle 9 no longer has). One deprecated call (`localeId`) moved into `SpeechListenOptions`.
 
 Not checked, so treated as UNVERIFIED:
 
-- Android install file (APK). The build stops at the speech-to-text plugin `speech_to_text` 6.6.0, which asks for a plugin store (`jcenter`) that Gradle 9 no longer has. Flutter 3.50 needs Gradle 9.3.1 or newer.
-- Running on a real phone, real call audio and video, and the offline queue on a phone.
+- Installing the APK and using it on a real phone.
+- Real call audio and video, and the offline queue on a phone.
+- Voice input and text-to-speech on a phone.
 
 ## 5. WHAT IS BLOCKED
 
-- Android build. Unblocked by: raising `speech_to_text` to version 7.x (or another plugin that works with Gradle 9) and checking the voice code still fits.
+- Installing on a real phone. Unblocked by: copy `preview/oppa-release.apk` to an Android phone and allow install from this file.
 - Signing in on a phone. Unblocked by: the server being online and able to send real SMS codes (see the server entry).
 - Real call audio and video. Unblocked by: two real devices, plus a relay server for calls between networks.
-- Adding the app to a phone store. Unblocked by: a built, signed app file and a store account. UNKNOWN which store or account the owner plans to use.
+- Adding the app to a phone store. Unblocked by: a store signing key and a store account. UNKNOWN which store or account the owner plans to use.
 
 ## 6. EFFORT TO FINISH
 
-1. Raise `speech_to_text` to 7.x and fix any voice code that breaks.
-2. Build an installable app file for Android (`flutter build apk --release`).
-3. Install it on a real phone and point it at a running server.
-4. Walk the main path: sign in, change profile, chat, send money, pay a business, start and answer a call, sign out.
-5. Test the offline queue on the phone by turning the network off and on.
-6. Test a real call between two phones.
-7. Sign the app and prepare store listing items.
+1. Install `preview/oppa-release.apk` on an Android phone and point it at a running server.
+2. Walk the main path: sign in, change profile, chat, send money, pay a business, start and answer a call, sign out.
+3. Test voice input and text-to-speech on the phone.
+4. Test the offline queue on the phone by turning the network off and on.
+5. Test a real call between two phones.
+6. Make a store signing key and prepare store listing items.
 
 ## 7. WHY IT MATTERS
 
@@ -159,16 +160,14 @@ It gives a new person a place to check what OPPA is before installing the app, a
 
 ---
 
-## Server findings from 30 December 2026 (local run, not fixed yet)
+## Server faults found and fixed on 30 December 2026
 
-I ran the server against a local Postgres database with all 22 updates applied and a stand-in SMS endpoint.
+I ran the server against a local Postgres database and a stand-in SMS endpoint. Two real faults showed up, and both are now fixed in this branch:
 
-Two real faults showed up:
+1. Asking for a sign-in code failed with a server error after the SMS went out. The SMS attempt was saved with the text `unattributed` in a column that only took an ID (`challenge_id` in `oppa_sms_delivery_attempts`). Fix: new update `0023_sms_attempt_challenge_text.sql` makes that column text. The OTP service now passes the real challenge ID with each send, so the attempt ledger and the per-challenge rate budget work.
+2. Creating a business failed with a server error. `createBusiness` wrote the business ID instead of the owner's user ID into `oppa_business_staff.user_id`. Fix: the owner's user ID is written.
 
-1. Asking for a sign-in code fails with a server error. The server writes the SMS attempt with the text `unattributed` into a column that only takes an ID (`challenge_id` in `oppa_sms_delivery_attempts`). The code still sends the SMS, but the reply is an error.
-2. Creating a business fails with a server error. `createBusiness` writes the business ID instead of the owner's user ID into `oppa_business_staff.user_id`, so the database refuses it.
-
-For the local check only, I worked around both in the local database (made that column text, and inserted the business row by hand). The repository code is not changed for these two faults.
+Checked on the local database after the fixes: asking for a code returns 202 and the attempt row holds the real challenge ID; creating a business returns 201 and the staff row is the owner; the server tests pass (154 pass, 8 skipped, 0 fail). The new update 0023 must still be applied to the owner's live database with the update runner.
 
 Two app display faults were found and fixed in this branch:
 

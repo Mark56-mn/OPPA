@@ -43,8 +43,8 @@ export class PostgresBusinessRepository {
       );
       await client.query(
         `insert into public.oppa_business_staff(business_id,user_id,role,added_by)
-         values($1,$1,'owner',$1) on conflict do nothing`,
-        [b.rows[0].id]
+         values($1,$2,'owner',$2) on conflict do nothing`,
+        [b.rows[0].id, ownerUserId]
       );
       await client.query(
         `insert into public.oppa_audit_events(actor_user_id,event_type,entity_type,entity_id,metadata)
