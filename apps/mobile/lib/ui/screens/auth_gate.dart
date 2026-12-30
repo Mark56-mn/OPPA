@@ -1,9 +1,11 @@
 import "package:flutter/material.dart";
+import "package:flutter/services.dart";
 
 import "../../core/device_key_manager.dart";
 import "../../core/session_store.dart";
 import "../../core/voice_service.dart";
 import "../../design/oppa_themes.dart";
+import "../widgets/oppa_ui.dart";
 
 /// Real auth journey: phone → OTP → profile (voice name) → session.
 /// The profile step supports voice input for users who cannot spell —
@@ -31,6 +33,7 @@ class _AuthGateState extends State<AuthGate> {
   final _phoneController = TextEditingController();
   final _codeController = TextEditingController();
   final _nameController = TextEditingController();
+  final _codeFocus = FocusNode();
   final _deviceKeys = DeviceKeyManager();
   final _voice = VoiceService.instance;
   _AuthStep _step = _AuthStep.phone;
@@ -45,6 +48,8 @@ class _AuthGateState extends State<AuthGate> {
   void initState() {
     super.initState();
     _voice.ensureReady();
+    _codeFocus.addListener(() => setState(() {}));
+    _codeController.addListener(() => setState(() {}));
   }
 
   @override
@@ -52,6 +57,7 @@ class _AuthGateState extends State<AuthGate> {
     _phoneController.dispose();
     _codeController.dispose();
     _nameController.dispose();
+    _codeFocus.dispose();
     _voice.stopListening();
     _voice.stopSpeaking();
     super.dispose();
@@ -153,37 +159,76 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ext = context.oppa;
     return Scaffold(
-      body: SafeArea(
-        child: Center(
+      body: OppaBackdrop(
+        child: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text("OPPA",
-                    style: theme.textTheme.headlineLarge
-                        ?.copyWith(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 8),
-                Text(
-                  "Africa-first messaging, wallet, business and calls.\nYour network. Your money. Your words.",
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
+                SizedBox(
+                  height: 44,
+                  child: Row(
+                    children: [
+                      if (_step != _AuthStep.phone)
+                        IconButton(
+                          tooltip: "Back",
+                          onPressed: () => setState(() {
+                            _error = null;
+                            _step = _step == _AuthStep.profile
+                                ? _AuthStep.otp
+                                : _AuthStep.phone;
+                          }),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                        ),
+                      const Spacer(),
+                      if (_step != _AuthStep.phone)
+                        OppaWordmark(fontSize: 18),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 32),
-                switch (_step) {
-                  _AuthStep.phone => _phoneStep(theme),
-                  _AuthStep.otp => _otpStep(theme),
-                  _AuthStep.profile => _profileStep(theme),
-                },
+                SizedBox(height: _step == _AuthStep.phone ? 12 : 4),
+                Center(child: OppaOrb(size: _step == _AuthStep.phone ? 86 : 56)),
+                const SizedBox(height: 20),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: switch (_step) {
+                    _AuthStep.phone => _phoneStep(theme, ext),
+                    _AuthStep.otp => _otpStep(theme, ext),
+                    _AuthStep.profile => _profileStep(theme, ext),
+                  },
+                ),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
-                  Text(_error!,
-                      style: TextStyle(color: theme.colorScheme.error),
-                      textAlign: TextAlign.center),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.error.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                          color: theme.colorScheme.error.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.error_outline_rounded,
+                            size: 18, color: theme.colorScheme.error),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(_error!,
+                              style: TextStyle(
+                                  color: theme.colorScheme.error, fontSize: 13)),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
-                const SizedBox(height: 32),
-                const ThemePicker(),
+                const SizedBox(height: 28),
+                ThemePicker(
+                  selected: widget.themeId,
+                  onThemeChanged: widget.onThemeChanged,
+                ),
               ],
             ),
           ),
@@ -192,107 +237,186 @@ class _AuthGateState extends State<AuthGate> {
     );
   }
 
-  Widget _phoneStep(ThemeData theme) => Column(
+  Widget _phoneStep(ThemeData theme, OppaThemeExt ext) => Column(
+        key: const ValueKey("phone"),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SizedBox(height: 10),
+          Center(child: OppaWordmark(fontSize: 32)),
+          const SizedBox(height: 24),
+          Text("Welcome to OPPA",
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineSmall),
+          const SizedBox(height: 8),
+          Text(
+            "Connect with friends, family and businesses. Send money, shop, make calls and more.",
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(color: ext.muted),
+          ),
+          const SizedBox(height: 28),
           TextField(
             controller: _phoneController,
             keyboardType: TextInputType.phone,
             autofillHints: const [AutofillHints.telephoneNumber],
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
             decoration: const InputDecoration(
               labelText: "Phone number",
               hintText: "+234 801 234 5678",
+              prefixIcon: Icon(Icons.phone_iphone_rounded),
             ),
+            onSubmitted: (_) => _sending ? null : _sendOtp(),
           ),
           const SizedBox(height: 16),
-          FilledButton(
+          OppaGradientButton(
+            label: "Get Started",
+            loading: _sending,
             onPressed: _sending ? null : _sendOtp,
-            child: _sending
-                ? const SizedBox(
-                    width: 20, height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text("Send code"),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _sending ? null : _sendOtp,
+            child: const Text("I already have an account"),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.language_rounded, size: 16, color: ext.muted),
+              const SizedBox(width: 6),
+              Text("English",
+                  style: theme.textTheme.bodySmall?.copyWith(color: ext.muted)),
+            ],
           ),
         ],
       );
 
-  Widget _otpStep(ThemeData theme) => Column(
+  Widget _otpStep(ThemeData theme, OppaThemeExt ext) => Column(
+        key: const ValueKey("otp"),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
+          Text("Verify your number", style: theme.textTheme.headlineSmall),
+          const SizedBox(height: 8),
+          Text("We sent a 6-digit code to",
+              style: theme.textTheme.bodyMedium?.copyWith(color: ext.muted)),
+          Text(
+            _phoneController.text.trim(),
+            style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onSurface),
+          ),
+          const SizedBox(height: 24),
+          _OtpBoxes(
             controller: _codeController,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.headlineMedium,
-            decoration: const InputDecoration(
-              labelText: "6-digit code",
-              counterText: "",
+            focusNode: _codeFocus,
+            onCompleted: _verifying ? null : _verifyOtp,
+          ),
+          const SizedBox(height: 24),
+          OppaGradientButton(
+            label: "Verify",
+            loading: _verifying,
+            onPressed: _verifying ? null : _verifyOtp,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text("Didn't get the code?",
+                  style: theme.textTheme.bodySmall?.copyWith(color: ext.muted)),
+              TextButton(
+                onPressed: _sending ? null : _sendOtp,
+                child: Text(_sending ? "Sending…" : "Resend code"),
+              ),
+            ],
+          ),
+          Center(
+            child: TextButton(
+              onPressed: _verifying
+                  ? null
+                  : () => setState(() {
+                        _error = null;
+                        _codeController.clear();
+                        _step = _AuthStep.phone;
+                      }),
+              child: const Text("Change number"),
+            ),
+          ),
+        ],
+      );
+
+  Widget _profileStep(ThemeData theme, OppaThemeExt ext) => Column(
+        key: const ValueKey("profile"),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: OppaAvatar(
+              name: _nameController.text,
+              size: 88,
+              icon: Icons.person_rounded,
             ),
           ),
           const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _verifying ? null : _verifyOtp,
-            child: _verifying
-                ? const SizedBox(
-                    width: 20, height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text("Verify and continue"),
-          ),
-          TextButton(
-            onPressed: _verifying ? null : () => setState(() => _step = _AuthStep.phone),
-            child: const Text("Change number"),
-          ),
-        ],
-      );
-
-  Widget _profileStep(ThemeData theme) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text("What should we call you?",
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+          Text("My Profile", textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
           const SizedBox(height: 8),
-          Text("Tap the mic and say your name. Others will see it when you chat.",
-              style: theme.textTheme.bodyMedium
-                  ?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.7))),
+          Text("What should we call you?",
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(color: ext.muted)),
           const SizedBox(height: 20),
           // Voice / type mode switch (approved UI: "Type ⌨ | 🎙 Speak").
           SegmentedButton<bool>(
             segments: const [
-              ButtonSegment(value: false, icon: Icon(Icons.keyboard_alt_outlined), label: Text("Type")),
-              ButtonSegment(value: true, icon: Icon(Icons.mic_rounded), label: Text("Speak")),
+              ButtonSegment(
+                  value: false,
+                  icon: Icon(Icons.keyboard_alt_outlined),
+                  label: Text("Type")),
+              ButtonSegment(
+                  value: true, icon: Icon(Icons.mic_rounded), label: Text("Speak")),
             ],
             selected: {_voiceMode},
             onSelectionChanged: (s) => setState(() => _voiceMode = s.first),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
           if (_voiceMode) ...[
             Center(
               child: Column(
                 children: [
                   GestureDetector(
                     onTap: _toggleListenName,
-                    child: CircleAvatar(
-                      radius: 40,
-                      backgroundColor: _listening
-                          ? theme.colorScheme.primary.withValues(alpha: 0.2)
-                          : theme.colorScheme.surfaceContainerHighest,
+                    child: Container(
+                      width: 88,
+                      height: 88,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: _listening ? ext.brandGradient : null,
+                        color: _listening ? null : ext.elevated,
+                        border: Border.all(
+                            color: _listening
+                                ? Colors.transparent
+                                : ext.gradient[0].withValues(alpha: 0.5),
+                            width: 1.5),
+                        boxShadow: _listening
+                            ? [
+                                BoxShadow(
+                                    color: ext.glow.withValues(alpha: 0.45),
+                                    blurRadius: 26,
+                                    spreadRadius: 2),
+                              ]
+                            : null,
+                      ),
                       child: Icon(
-                        _listening ? Icons.stop : Icons.mic_rounded,
-                        size: 36,
-                        color: _listening ? theme.colorScheme.primary : null,
+                        _listening ? Icons.stop_rounded : Icons.mic_rounded,
+                        size: 38,
+                        color: _listening ? Colors.white : ext.gradient[0],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   Text(
                     _listening ? "Listening… say your name" : "Tap to speak your name",
-                    style: theme.textTheme.bodyMedium,
+                    style: theme.textTheme.bodyMedium
+                        ?.copyWith(fontWeight: FontWeight.w600),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             // Approved flow: speak → EDIT the transcription → confirm.
             // Speech recognition is imperfect; the user must be able to fix
             // what was heard before it is saved to their profile.
@@ -301,6 +425,7 @@ class _AuthGateState extends State<AuthGate> {
               maxLength: 80,
               enabled: !_listening,
               textCapitalization: TextCapitalization.words,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
               decoration: InputDecoration(
                 labelText: "Check and edit your name",
                 helperText: "Is this right? Tap to correct it",
@@ -320,19 +445,19 @@ class _AuthGateState extends State<AuthGate> {
               textCapitalization: TextCapitalization.words,
               maxLength: 80,
               autofocus: true,
-              decoration: const InputDecoration(labelText: "Your name"),
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+              decoration: const InputDecoration(
+                  labelText: "Your name", prefixIcon: Icon(Icons.badge_outlined)),
+              onChanged: (_) => setState(() {}),
             ),
           ],
           const SizedBox(height: 16),
-          FilledButton(
+          OppaGradientButton(
+            label: _nameController.text.trim().isEmpty
+                ? "Skip — add it later"
+                : "Confirm and continue",
+            loading: _savingProfile,
             onPressed: _savingProfile ? null : _finishProfile,
-            child: _savingProfile
-                ? const SizedBox(
-                    width: 20, height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : Text(_nameController.text.trim().isEmpty
-                    ? "Skip — add it later"
-                    : "Confirm and continue"),
           ),
           TextButton(
             onPressed: _savingProfile ? null : () => widget.session.completeOnboarding(),
@@ -342,23 +467,188 @@ class _AuthGateState extends State<AuthGate> {
       );
 }
 
-/// Theme chooser shown at onboarding (theme = visual tokens only).
-class ThemePicker extends StatelessWidget {
-  const ThemePicker({super.key, this.onThemeChanged});
+/// Six rounded code boxes over one hidden text field. Tapping anywhere in the
+/// row opens the keyboard; each digit fills the next box.
+class _OtpBoxes extends StatelessWidget {
+  const _OtpBoxes({required this.controller, required this.focusNode, this.onCompleted});
 
-  final void Function(OppaThemeId)? onThemeChanged;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final VoidCallback? onCompleted;
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      children: [
-        for (final t in OppaThemeId.values)
-          ActionChip(
-            label: Text(oppaTokens[t]!.name),
-            onPressed: onThemeChanged != null ? () => onThemeChanged!(t) : null,
+    final ext = context.oppa;
+    final code = controller.text;
+    final focused = focusNode.hasFocus;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => focusNode.requestFocus(),
+      child: Stack(
+        children: [
+          Opacity(
+            opacity: 0,
+            child: TextField(
+              controller: controller,
+              focusNode: focusNode,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (v) {
+                if (v.length == 6) onCompleted?.call();
+              },
+            ),
           ),
+          Row(
+            children: [
+              for (var i = 0; i < 6; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                    height: 58,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: ext.elevated,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: i == code.length && focused && code.length < 6
+                            ? ext.gradient[0]
+                            : (i < code.length ? ext.gradient[0].withValues(alpha: 0.55) : ext.border),
+                        width: i == code.length && focused && code.length < 6 ? 1.8 : 1.2,
+                      ),
+                    ),
+                    child: Text(
+                      i < code.length ? code[i] : "",
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Theme chooser shown at onboarding: three live preview cards
+/// (OPPA Pulse, OPPA Sunrise, OPPA Earth).
+class ThemePicker extends StatelessWidget {
+  const ThemePicker({super.key, this.onThemeChanged, this.selected});
+
+  final void Function(OppaThemeId)? onThemeChanged;
+  final OppaThemeId? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = selected ?? context.oppa.id;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text("Choose your theme",
+            style: Theme.of(context)
+                .textTheme
+                .bodySmall
+                ?.copyWith(color: context.oppa.muted, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            for (final t in OppaThemeId.values) ...[
+              if (t != OppaThemeId.values.first) const SizedBox(width: 10),
+              Expanded(
+                child: _ThemePreview(
+                  tokens: oppaTokens[t]!,
+                  selected: active == t,
+                  onTap: onThemeChanged == null ? null : () => onThemeChanged!(t),
+                ),
+              ),
+            ],
+          ],
+        ),
       ],
+    );
+  }
+}
+
+class _ThemePreview extends StatelessWidget {
+  const _ThemePreview({required this.tokens, required this.selected, this.onTap});
+
+  final OppaTokens tokens;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = tokens;
+    final isDark = t.brightness == Brightness.dark;
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+        decoration: BoxDecoration(
+          color: t.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected ? t.gradient[0] : t.border,
+            width: selected ? 2 : 1,
+          ),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                      color: t.glow.withValues(alpha: 0.35),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6)),
+                ]
+              : null,
+        ),
+        child: Column(
+          children: [
+            Container(
+              height: 54,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                gradient: LinearGradient(
+                  colors: t.gradient,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(colors: [
+                    Colors.white.withValues(alpha: 0.9),
+                    t.gradient[0].withValues(alpha: 0.2),
+                  ]),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              t.name.replaceFirst("OPPA ", ""),
+              style: TextStyle(
+                color: isDark ? t.onSurface : t.onSurface,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+            ),
+            Text(
+              t.tagline,
+              style: TextStyle(color: t.muted, fontSize: 10.5),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

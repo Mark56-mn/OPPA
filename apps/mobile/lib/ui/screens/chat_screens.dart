@@ -8,7 +8,9 @@ import "../../core/screen_data.dart";
 import "../../core/translation_service.dart";
 import "../../core/voice_service.dart";
 import "../../data/repositories.dart";
+import "../../design/oppa_themes.dart";
 import "../widgets/common.dart";
+import "../widgets/oppa_ui.dart";
 import "call_screen.dart";
 import "translator_screen.dart";
 
@@ -31,11 +33,19 @@ class ChatsScreen extends StatefulWidget {
 
 class _ChatsScreenState extends State<ChatsScreen> {
   dynamic _state = const ViewLoading();
+  final _search = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _load();
+    _search.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -54,14 +64,40 @@ class _ChatsScreenState extends State<ChatsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text("Chats")),
-      body: RefreshIndicator(onRefresh: _load, child: _buildBody(context)),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: TextField(
+              controller: _search,
+              decoration: InputDecoration(
+                hintText: "Search chats…",
+                prefixIcon: const Icon(Icons.search_rounded),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                suffixIcon: _search.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: "Clear",
+                        onPressed: _search.clear,
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(onRefresh: _load, child: _buildBody(context)),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildBody(BuildContext context) {
     return switch (_state) {
       ViewLoading() => const StateViews.loading(),
-      ViewOffline() => const StateViews.empty("Offline — chats will load when you reconnect"),
+      ViewOffline() => const StateViews.empty(
+          "Offline — chats will load when you reconnect",
+          icon: Icons.cloud_off_rounded),
       ViewError(:final message) => StateViews.error(message, onRetry: _load),
       ViewReady<Map>(:final data) => _list(context, data),
       _ => const SizedBox.shrink(),
@@ -69,30 +105,87 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   Widget _list(BuildContext context, Map data) {
-    final conversations = (data["conversations"] as List?) ?? const [];
+    final theme = Theme.of(context);
+    final ext = context.oppa;
+    final all = (data["conversations"] as List?) ?? const [];
+    if (all.isEmpty) {
+      return const StateViews.empty("No chats yet — add a contact to start",
+          icon: Icons.chat_bubble_outline_rounded);
+    }
+    final q = _search.text.trim().toLowerCase();
+    final conversations = q.isEmpty
+        ? all
+        : all
+            .where((c) =>
+                "${(c as Map)["title"] ?? "Direct chat"}".toLowerCase().contains(q))
+            .toList();
     if (conversations.isEmpty) {
-      return const StateViews.empty("No chats yet — add a contact to start");
+      return const StateViews.empty("No chats match your search",
+          icon: Icons.search_off_rounded);
     }
     return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       itemCount: conversations.length,
       itemBuilder: (context, i) {
         final c = (conversations[i] as Map).cast<String, dynamic>();
-        return ListTile(
-          leading: CircleAvatar(
-            child: Text(_initial(c["title"] as String? ?? c["id"] as String? ?? "?")),
+        final title = c["title"] as String? ?? "Direct chat";
+        final unread = (c["unread"] as num?)?.toInt() ?? 0;
+        final isGroup = c["kind"] == "group";
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: OppaPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            radius: 20,
+            color: ext.elevated,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => widget.onOpenConversation(c),
+              child: Row(
+                children: [
+                  OppaAvatar(
+                    name: title,
+                    size: 48,
+                    icon: isGroup ? Icons.group_rounded : null,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            style: theme.textTheme.bodyLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                        const SizedBox(height: 3),
+                        Row(
+                          children: [
+                            Icon(
+                              isGroup ? Icons.group_rounded : Icons.lock_outline_rounded,
+                              size: 13,
+                              color: ext.muted,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(isGroup ? "Group chat" : "Direct chat",
+                                style: theme.textTheme.bodySmall
+                                    ?.copyWith(color: ext.muted)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (unread > 0)
+                    OppaPill(label: "$unread new", color: ext.gradient[0])
+                  else
+                    Icon(Icons.chevron_right_rounded, color: ext.muted),
+                ],
+              ),
+            ),
           ),
-          title: Text(c["title"] as String? ?? "Direct chat"),
-          subtitle: Text(c["kind"] == "group" ? "Group" : "Direct"),
-          trailing: ((c["unread"] as num?)?.toInt() ?? 0) > 0
-              ? Badge(label: Text("${c["unread"]}"))
-              : null,
-          onTap: () => widget.onOpenConversation(c),
         );
       },
     );
   }
-
-  static String _initial(String s) => s.isEmpty ? "?" : s.characters.first.toUpperCase();
 }
 
 /// One conversation thread: real chat bubbles, voice-to-text composer,
@@ -137,6 +230,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     _load();
     _checkIncomingCall();
     _voice.ensureReady();
+    _controller.addListener(() => setState(() {}));
   }
 
   @override
@@ -316,17 +410,41 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ext = context.oppa;
+    final title = "${widget.conversation["title"] ?? "Chat"}";
+    final isGroup = widget.conversation["kind"] == "group";
     return Scaffold(
       appBar: AppBar(
-        title: Text("${widget.conversation["title"] ?? "Chat"}"),
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            OppaAvatar(
+                name: title, size: 38, icon: isGroup ? Icons.group_rounded : null),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(title,
+                      style: theme.textTheme.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  Text(isGroup ? "Group chat" : "Direct chat",
+                      style: theme.textTheme.bodySmall?.copyWith(color: ext.muted)),
+                ],
+              ),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             onPressed: _openTranslator,
-            icon: const Icon(Icons.translate),
-            tooltip: "Translate",
+            icon: const Icon(Icons.translate_rounded),
+            tooltip: "Translator",
           ),
           PopupMenuButton<String>(
-            icon: const Icon(Icons.translate_outlined),
+            icon: const Icon(Icons.language_rounded),
             tooltip: "Translation language",
             onSelected: (v) => setState(() => _myTranslateTarget = v),
             itemBuilder: (_) => [
@@ -353,28 +471,34 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
       body: Column(
         children: [
           if (_error != null)
-            Material(
-              color: theme.colorScheme.error.withValues(alpha: 0.12),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Row(children: [
-                  const Icon(Icons.cloud_off, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(_error!, style: theme.textTheme.bodySmall)),
-                  TextButton(onPressed: _load, child: const Text("Retry")),
-                ]),
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.error.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                    color: theme.colorScheme.error.withValues(alpha: 0.3)),
               ),
+              child: Row(children: [
+                Icon(Icons.cloud_off_rounded,
+                    size: 16, color: theme.colorScheme.error),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_error!, style: theme.textTheme.bodySmall)),
+                TextButton(onPressed: _load, child: const Text("Retry")),
+              ]),
             ),
           Expanded(
             child: _loading
                 ? const StateViews.loading()
                 : _history.isEmpty
-                    ? const StateViews.empty("Say hello 👋")
+                    ? const StateViews.empty("Say hello 👋",
+                        icon: Icons.waving_hand_outlined)
                     : ListView.builder(
                         controller: _scroll,
                         reverse: true,
                         itemCount: _history.length,
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
                         itemBuilder: (context, i) {
                           final m = _history[i];
                           final isMine =
@@ -393,43 +517,95 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
           ),
           if (_pendingSends.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                "${_pendingSends.length} pending — will send on reconnect",
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      minLines: 1,
-                      maxLines: 4,
-                      decoration: InputDecoration(
-                        hintText: _listening ? "Listening…" : "Message",
-                        prefixIcon: IconButton(
-                          icon: Icon(
-                            _listening ? Icons.stop_circle : Icons.mic_none,
-                            color: _listening ? theme.colorScheme.primary : null,
-                          ),
-                          onPressed: _toggleVoiceInput,
-                          tooltip: _listening ? "Stop" : "Voice input",
-                        ),
-                      ),
-                      onSubmitted: (_) => _send(),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  IconButton.filled(
-                    onPressed: _send,
-                    icon: const Icon(Icons.send_outlined),
+                  Icon(Icons.schedule_send_rounded, size: 14, color: ext.warning),
+                  const SizedBox(width: 6),
+                  Text(
+                    "${_pendingSends.length} pending — will send on reconnect",
+                    style: theme.textTheme.bodySmall?.copyWith(color: ext.warning),
                   ),
                 ],
+              ),
+            ),
+          Container(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              border: Border(top: BorderSide(color: ext.border)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        minLines: 1,
+                        maxLines: 4,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: InputDecoration(
+                          hintText: _listening ? "Listening…" : "Type a message…",
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 12),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide(color: ext.border),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide: BorderSide(color: ext.border),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(24),
+                            borderSide:
+                                BorderSide(color: ext.gradient[0], width: 1.6),
+                          ),
+                          prefixIcon: IconButton(
+                            icon: Icon(
+                              _listening
+                                  ? Icons.stop_circle_rounded
+                                  : Icons.mic_none_rounded,
+                              color: _listening ? ext.gradient[0] : ext.muted,
+                            ),
+                            onPressed: _toggleVoiceInput,
+                            tooltip: _listening ? "Stop" : "Voice input",
+                          ),
+                        ),
+                        onSubmitted: (_) => _send(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 50,
+                      height: 50,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: ext.brandGradient,
+                        boxShadow: [
+                          BoxShadow(
+                              color: ext.glow.withValues(alpha: 0.4),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6)),
+                        ],
+                      ),
+                      child: IconButton(
+                        onPressed: _send,
+                        tooltip: "Send",
+                        icon: Icon(
+                          _controller.text.trim().isEmpty
+                              ? Icons.mic_rounded
+                              : Icons.send_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -459,28 +635,41 @@ class _MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ext = context.oppa;
     final body = "${message["body"] ?? ""}";
     final time = "${message["createdAt"] ?? ""}";
     final translated = translation;
+    final metaColor = isMine
+        ? Colors.white.withValues(alpha: 0.75)
+        : ext.muted;
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
         onLongPress: onTranslate,
         child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
           constraints: BoxConstraints(
               maxWidth: MediaQuery.of(context).size.width * 0.78),
           decoration: BoxDecoration(
-            color: isMine
-                ? theme.colorScheme.primary
-                : theme.colorScheme.surfaceContainerHighest,
+            color: isMine ? null : ext.elevated,
+            gradient: isMine ? ext.brandGradient : null,
+            border: isMine ? null : Border.all(color: ext.border),
             borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(16),
-              topRight: const Radius.circular(16),
-              bottomLeft: Radius.circular(isMine ? 16 : 4),
-              bottomRight: Radius.circular(isMine ? 4 : 16),
+              topLeft: const Radius.circular(20),
+              topRight: const Radius.circular(20),
+              bottomLeft: Radius.circular(isMine ? 20 : 6),
+              bottomRight: Radius.circular(isMine ? 6 : 20),
             ),
+            boxShadow: isMine
+                ? [
+                    BoxShadow(
+                      color: ext.glow.withValues(alpha: 0.22),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ]
+                : null,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -489,17 +678,25 @@ class _MessageBubble extends StatelessWidget {
               Text(
                 body,
                 style: theme.textTheme.bodyLarge?.copyWith(
-                    color: isMine ? theme.colorScheme.onPrimary : null),
+                  color: isMine ? Colors.white : null,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
               if (translated != null && translated.usedOfflineBook) ...[
                 const SizedBox(height: 6),
-                Text(
-                  translated.output,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontStyle: FontStyle.italic,
-                    color: isMine
-                        ? theme.colorScheme.onPrimary.withValues(alpha: 0.9)
-                        : theme.colorScheme.primary,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: (isMine ? Colors.white : ext.gradient[0])
+                        .withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    translated.output,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontStyle: FontStyle.italic,
+                      color: isMine ? Colors.white : ext.gradient[0],
+                    ),
                   ),
                 ),
               ],
@@ -509,31 +706,21 @@ class _MessageBubble extends StatelessWidget {
                 children: [
                   Text(
                     time.length >= 16 ? time.substring(11, 16) : time,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                        color: (isMine
-                                ? theme.colorScheme.onPrimary
-                                : theme.colorScheme.onSurface)
-                            .withValues(alpha: 0.6)),
+                    style: theme.textTheme.labelSmall?.copyWith(color: metaColor),
+                  ),
+                  if (isMine) ...[
+                    const SizedBox(width: 4),
+                    Icon(Icons.done_rounded, size: 15, color: metaColor),
+                  ],
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: onTranslateSpeak,
+                    child: Icon(Icons.volume_up_outlined, size: 16, color: metaColor),
                   ),
                   const SizedBox(width: 6),
                   InkWell(
-                    onTap: onTranslateSpeak,
-                    child: Icon(Icons.volume_up_outlined,
-                        size: 16,
-                        color: (isMine
-                                ? theme.colorScheme.onPrimary
-                                : theme.colorScheme.onSurface)
-                            .withValues(alpha: 0.6)),
-                  ),
-                  const SizedBox(width: 4),
-                  InkWell(
                     onTap: onTranslate,
-                    child: Icon(Icons.translate,
-                        size: 16,
-                        color: (isMine
-                                ? theme.colorScheme.onPrimary
-                                : theme.colorScheme.onSurface)
-                            .withValues(alpha: 0.6)),
+                    child: Icon(Icons.translate_rounded, size: 16, color: metaColor),
                   ),
                 ],
               ),
@@ -642,27 +829,39 @@ class _ContactsScreenState extends State<ContactsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Connect")),
+      appBar: AppBar(title: const Text("Contacts")),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
             child: Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: _addController,
-                    decoration: const InputDecoration(hintText: "User id"),
+                    decoration: const InputDecoration(
+                        hintText: "Add by user id",
+                        prefixIcon: Icon(Icons.person_add_alt_outlined)),
                   ),
                 ),
-                IconButton.filled(onPressed: _addContact, icon: const Icon(Icons.person_add_alt)),
+                const SizedBox(width: 8),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                      minimumSize: const Size(54, 54),
+                      padding: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16))),
+                  onPressed: _addContact,
+                  child: const Icon(Icons.add_rounded),
+                ),
               ],
             ),
           ),
           Expanded(
             child: switch (_state) {
               ViewLoading() => const StateViews.loading(),
-              ViewOffline() => const StateViews.empty("Offline"),
+              ViewOffline() => const StateViews.empty("Offline",
+                  icon: Icons.cloud_off_rounded),
               ViewError(:final message) => StateViews.error(message, onRetry: _load),
               ViewReady<Map>(:final data) => _list(data),
               _ => const SizedBox.shrink(),
@@ -674,25 +873,56 @@ class _ContactsScreenState extends State<ContactsScreen> {
   }
 
   Widget _list(Map data) {
+    final ext = context.oppa;
+    final theme = Theme.of(context);
     final contacts = (data["contacts"] as List?) ?? const [];
-    if (contacts.isEmpty) return const StateViews.empty("No contacts yet");
+    if (contacts.isEmpty) {
+      return const StateViews.empty("No contacts yet",
+          icon: Icons.people_outline_rounded);
+    }
     return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       itemCount: contacts.length,
       itemBuilder: (context, i) {
         final c = (contacts[i] as Map).cast<String, dynamic>();
-        return ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-          title: Text("${c["nickname"] ?? c["userId"]}"),
-          subtitle: Text("${c["phone"] ?? ""}"),
-          trailing: PopupMenuButton<String>(
-            onSelected: (v) {
-              if (v == "block") _block(c);
-              if (v == "report") _report(c);
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: "block", child: Text("Block")),
-              PopupMenuItem(value: "report", child: Text("Report")),
-            ],
+        final name = "${c["nickname"] ?? c["userId"]}";
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: OppaPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            radius: 18,
+            color: ext.elevated,
+            child: Row(
+              children: [
+                OppaAvatar(name: name, size: 46),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name,
+                          style: theme.textTheme.bodyLarge
+                              ?.copyWith(fontWeight: FontWeight.w700)),
+                      if ("${c["phone"] ?? ""}".isNotEmpty)
+                        Text("${c["phone"]}",
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: ext.muted)),
+                    ],
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  icon: Icon(Icons.more_horiz_rounded, color: ext.muted),
+                  onSelected: (v) {
+                    if (v == "block") _block(c);
+                    if (v == "report") _report(c);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: "block", child: Text("Block")),
+                    PopupMenuItem(value: "report", child: Text("Report")),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },

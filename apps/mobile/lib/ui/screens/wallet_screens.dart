@@ -5,7 +5,9 @@ import "../../core/device_key_manager.dart";
 import "../../core/screen_data.dart";
 import "../../core/session_store.dart";
 import "../../data/repositories.dart";
+import "../../design/oppa_themes.dart";
 import "../widgets/common.dart";
+import "../widgets/oppa_ui.dart";
 
 /// Wallet tab. Financial truth lives on the server: this screen renders
 /// server-confirmed balances only and refuses to fake success offline.
@@ -124,6 +126,7 @@ class _WalletScreenState extends State<WalletScreen> {
   Future<void> _addMoney() async {
     final form = await showModalBottomSheet<_FundDraft>(
       context: context,
+      isScrollControlled: true,
       builder: (context) => const _FundSheet(),
     );
     if (form == null) return;
@@ -135,8 +138,23 @@ class _WalletScreenState extends State<WalletScreen> {
     if (!mounted) return;
     if (response.isSuccess) {
       final url = (response.body as Map?)?["authorizationUrl"];
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text("Complete payment at: $url")));
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          icon: const OppaIconBadge(icon: Icons.open_in_new_rounded),
+          title: const Text("Complete your payment"),
+          content: Text(
+            "Open this secure payment link in your browser to finish adding money:\n\n$url",
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("Got it"),
+            ),
+          ],
+        ),
+      );
+      if (mounted) _load();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(response.errorCode ?? "Payment could not start")));
@@ -145,55 +163,54 @@ class _WalletScreenState extends State<WalletScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.oppa;
     return Scaffold(
-      appBar: AppBar(title: const Text("Wallet")),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _transfer,
-        icon: const Icon(Icons.send_outlined),
-        label: const Text("Send"),
+      appBar: AppBar(
+        title: const Text("Wallet"),
+        actions: [
+          IconButton(
+            tooltip: "Refresh",
+            onPressed: _load,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            _BalanceCard(state: _overview, onRetry: _load),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: _addMoney,
-                  icon: const Icon(Icons.add_card),
-                  label: const Text("Add money"),
-                ),
-              ),
-            ]),
+            _BalanceCard(
+              state: _overview,
+              onRetry: _load,
+              onAddMoney: _addMoney,
+              onSend: _transfer,
+            ),
             const SizedBox(height: 24),
-            const Text("Transactions"),
-            const SizedBox(height: 8),
-            _buildHistory(),
+            OppaSectionTitle("Recent transactions"),
+            _buildHistory(theme, ext),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHistory() {
+  Widget _buildHistory(ThemeData theme, OppaThemeExt ext) {
     return switch (_history) {
       ViewLoading() => const StateViews.loading(),
-      ViewOffline() => const StateViews.empty("Offline — balances are only shown when confirmed by the server"),
+      ViewOffline() => const StateViews.empty(
+          "Offline — balances are only shown when confirmed by the server",
+          icon: Icons.cloud_off_rounded),
       ViewError(:final message) => StateViews.error(message, onRetry: _load),
       ViewReady<Map>(:final data) =>
         ((((data["transactions"] as List?) ?? const []).isEmpty))
-            ? const StateViews.empty("No transactions yet")
+            ? const StateViews.empty("No transactions yet",
+                icon: Icons.receipt_long_outlined)
             : Column(
                 children: [
                   for (final t in (data["transactions"] as List))
-                    ListTile(
-                      leading: const Icon(Icons.swap_horiz_outlined),
-                      title: Text("${((t as Map)["amountMinor"] as num? ?? 0) / 100}"),
-                      subtitle: Text("${t["reference"] ?? ""}"),
-                    ),
+                    _TransactionTile(tx: (t as Map).cast<String, dynamic>()),
                 ],
               ),
       _ => const SizedBox.shrink(),
@@ -201,51 +218,206 @@ class _WalletScreenState extends State<WalletScreen> {
   }
 }
 
+class _TransactionTile extends StatelessWidget {
+  const _TransactionTile({required this.tx});
+
+  final Map tx;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = context.oppa;
+    final theme = Theme.of(context);
+    final type = "${tx["type"] ?? ""}";
+    final credit = type == "credit";
+    final amount = (tx["amountMinor"] as num?)?.toInt() ?? 0;
+    final description = "${tx["description"] ?? ""}".trim();
+    final reference = "${tx["reference"] ?? ""}";
+    final created = "${tx["createdAt"] ?? ""}";
+    final color = credit ? ext.success : theme.colorScheme.error;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: OppaPanel(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        radius: 18,
+        color: ext.elevated,
+        borderColor: ext.border,
+        child: Row(
+          children: [
+            OppaIconBadge(
+              icon: credit ? Icons.south_west_rounded : Icons.north_east_rounded,
+              color: color,
+              size: 42,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    description.isNotEmpty
+                        ? description
+                        : (credit ? "Money received" : "Payment sent"),
+                    style: theme.textTheme.bodyLarge
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      if (created.length >= 10) created.substring(0, 10),
+                      if (reference.isNotEmpty) reference,
+                    ].join(" · "),
+                    style: theme.textTheme.bodySmall?.copyWith(color: ext.muted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              "${credit ? "+" : "−"} ${oppaMoney(amount)}",
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(color: color, fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _BalanceCard extends StatelessWidget {
-  const _BalanceCard({required this.state, required this.onRetry});
+  const _BalanceCard({
+    required this.state,
+    required this.onRetry,
+    required this.onAddMoney,
+    required this.onSend,
+  });
+
   final dynamic state;
   final VoidCallback onRetry;
+  final VoidCallback onAddMoney;
+  final VoidCallback onSend;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: switch (state) {
-          ViewLoading() => const Center(child: CircularProgressIndicator()),
-          ViewOffline() => const Column(children: [
-              Icon(Icons.cloud_off),
-              SizedBox(height: 8),
-              Text("Wallet unavailable offline"),
-            ]),
-          ViewError(:final message) => Column(children: [
-              Text(message),
-              const SizedBox(height: 8),
-              FilledButton(onPressed: onRetry, child: const Text("Retry")),
-            ]),
-          ViewReady<Map>(:final data) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final ext = context.oppa;
+    final onCard = Colors.white;
+
+    Widget action({required IconData icon, required String label, required VoidCallback onTap}) {
+      return Expanded(
+        child: Material(
+          color: Colors.white.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(14),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, color: onCard, size: 18),
+                  const SizedBox(width: 6),
+                  Text(label,
+                      style: const TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return OppaPanel(
+      gradient: ext.gradient,
+      borderColor: Colors.white.withValues(alpha: 0.18),
+      padding: const EdgeInsets.all(20),
+      child: switch (state) {
+        ViewLoading() => const SizedBox(
+            height: 120,
+            child: Center(
+                child: CircularProgressIndicator(strokeWidth: 2.6, color: Colors.white)),
+          ),
+        ViewOffline() => SizedBox(
+            height: 120,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text("Available balance",
-                    style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
-                const SizedBox(height: 4),
-                Text("₦ ${_formatMinor((data["balanceMinor"] as num?)?.toInt() ?? 0)}",
-                    style: theme.textTheme.headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
+                const Icon(Icons.cloud_off_rounded, color: Colors.white),
+                const SizedBox(height: 8),
+                Text("Wallet unavailable offline",
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.9))),
               ],
             ),
-          _ => const SizedBox.shrink(),
-        },
-      ),
+          ),
+        ViewError(:final message) => Column(
+            children: [
+              Text(message, style: const TextStyle(color: Colors.white)),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: onRetry,
+                style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white, foregroundColor: ext.gradient[1]),
+                child: const Text("Retry"),
+              ),
+            ],
+          ),
+        ViewReady<Map>(:final data) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text("Total Balance",
+                        style: theme.textTheme.bodyMedium
+                            ?.copyWith(color: Colors.white.withValues(alpha: 0.85))),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.account_balance_wallet_rounded,
+                            size: 14, color: Colors.white),
+                        const SizedBox(width: 4),
+                        const Text("NGN",
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                oppaMoney((data["balanceMinor"] as num?)?.toInt() ?? 0),
+                style: theme.textTheme.headlineMedium
+                    ?.copyWith(color: onCard, fontWeight: FontWeight.w800, fontSize: 34),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  action(icon: Icons.add_rounded, label: "Add money", onTap: onAddMoney),
+                  const SizedBox(width: 10),
+                  action(icon: Icons.send_rounded, label: "Send", onTap: onSend),
+                ],
+              ),
+            ],
+          ),
+        _ => const SizedBox.shrink(),
+      },
     );
-  }
-
-  static String _formatMinor(int minor) {
-    final naira = minor ~/ 100;
-    final kobo = minor % 100;
-    return "$naira.${kobo.toString().padLeft(2, "0")}";
   }
 }
 
@@ -267,6 +439,13 @@ class _TransferSheetState extends State<_TransferSheet> {
   final _amount = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    _to.addListener(() => setState(() {}));
+    _amount.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
     _to.dispose();
     _amount.dispose();
@@ -281,30 +460,62 @@ class _TransferSheetState extends State<_TransferSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.oppa;
+    final valid = _to.text.trim().isNotEmpty && (int.tryParse(_amount.text.trim()) ?? 0) > 0;
     return Padding(
       padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-          left: 16, right: 16, top: 16),
+          bottom: MediaQuery.of(context).viewInsets.bottom + 16, left: 20, right: 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Row(
+            children: [
+              const OppaIconBadge(icon: Icons.send_rounded),
+              const SizedBox(width: 12),
+              Expanded(child: Text("Send money", style: theme.textTheme.titleLarge)),
+            ],
+          ),
+          const SizedBox(height: 18),
           TextField(
-              controller: _to,
-              decoration: const InputDecoration(labelText: "Recipient user id")),
+            controller: _to,
+            decoration: const InputDecoration(
+              labelText: "Recipient user id",
+              prefixIcon: Icon(Icons.alternate_email_rounded),
+            ),
+          ),
           const SizedBox(height: 12),
           TextField(
-              controller: _amount,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: "Amount (₦)")),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(onPressed: _submit, child: const Text("Review transfer")),
+            controller: _amount,
+            keyboardType: TextInputType.number,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            decoration: const InputDecoration(
+              labelText: "Amount",
+              prefixText: "₦ ",
+              prefixStyle: TextStyle(
+                  color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
+            ),
           ),
-          const SizedBox(height: 8),
-          const Text("Transfers are confirmed by the server before your balance changes.",
-              textAlign: TextAlign.center),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Icon(Icons.verified_user_outlined, size: 16, color: ext.muted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  "Transfers are confirmed by the server before your balance changes.",
+                  style: theme.textTheme.bodySmall?.copyWith(color: ext.muted),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 16),
+          OppaGradientButton(
+            label: "Review transfer",
+            icon: Icons.arrow_forward_rounded,
+            onPressed: valid ? _submit : null,
+          ),
         ],
       ),
     );
@@ -331,6 +542,13 @@ class _FundSheetState extends State<_FundSheet> {
   String _provider = "paystack";
 
   @override
+  void initState() {
+    super.initState();
+    _amount.addListener(() => setState(() {}));
+    _email.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
     _amount.dispose();
     _email.dispose();
@@ -345,37 +563,107 @@ class _FundSheetState extends State<_FundSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.oppa;
+    final valid =
+        (int.tryParse(_amount.text.trim()) ?? 0) > 0 && _email.text.contains("@");
+
+    Widget providerTile(String id, String name, IconData icon, Color color) {
+      final selected = _provider == id;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => setState(() => _provider = id),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: BoxDecoration(
+              color: selected ? color.withValues(alpha: 0.14) : ext.elevated,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                  color: selected ? color : ext.border,
+                  width: selected ? 1.8 : 1),
+            ),
+            child: Column(
+              children: [
+                Icon(icon, color: color, size: 26),
+                const SizedBox(height: 6),
+                Text(name,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom,
-          left: 16, right: 16, top: 16),
+          bottom: MediaQuery.of(context).viewInsets.bottom + 16, left: 20, right: 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: "paystack", label: Text("Paystack")),
-              ButtonSegment(value: "flutterwave", label: Text("Flutterwave")),
+          Row(
+            children: [
+              const OppaIconBadge(icon: Icons.add_card_rounded),
+              const SizedBox(width: 12),
+              Expanded(child: Text("Add Money", style: theme.textTheme.titleLarge)),
             ],
-            selected: {_provider},
-            onSelectionChanged: (s) => setState(() => _provider = s.first),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 18),
+          Text("Enter amount",
+              style: theme.textTheme.bodySmall?.copyWith(color: ext.muted)),
+          const SizedBox(height: 8),
           TextField(
-              controller: _amount,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: "Amount (₦)")),
-          const SizedBox(height: 12),
-          TextField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: "Email for receipt")),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(onPressed: _submit, child: const Text("Continue to payment")),
+            controller: _amount,
+            keyboardType: TextInputType.number,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+            decoration: const InputDecoration(
+              prefixText: "₦ ",
+              prefixStyle: TextStyle(
+                  color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+              hintText: "5,000",
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
+          Text("Select payment method",
+              style: theme.textTheme.bodySmall?.copyWith(color: ext.muted)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              providerTile("paystack", "Paystack", Icons.bolt_rounded,
+                  const Color(0xFF22C1A5)),
+              const SizedBox(width: 10),
+              providerTile("flutterwave", "Flutterwave", Icons.waves_rounded,
+                  const Color(0xFFF59E0B)),
+            ],
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(
+              labelText: "Email for receipt",
+              prefixIcon: Icon(Icons.mail_outline_rounded),
+            ),
+          ),
+          const SizedBox(height: 18),
+          OppaGradientButton(
+            label: "Continue",
+            icon: Icons.lock_outline_rounded,
+            onPressed: valid ? _submit : null,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.lock_outline_rounded, size: 14, color: ext.muted),
+              const SizedBox(width: 6),
+              Text("Secure payment",
+                  style: theme.textTheme.bodySmall?.copyWith(color: ext.muted)),
+            ],
+          ),
         ],
       ),
     );
