@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:flutter/services.dart" show FilteringTextInputFormatter;
 
 import "../../core/connectivity_service.dart";
@@ -8,6 +8,8 @@ import "../../core/voice_service.dart";
 import "../../data/repositories.dart";
 import "../../design/oppa_themes.dart";
 import "../widgets/common.dart";
+import "../widgets/oppa_ui.dart";
+import "auth_gate.dart" show ThemePicker;
 import "business_app.dart" show BusinessApp;
 
 /// Me / Security tab: profile, theme, security posture, sign-out.
@@ -43,6 +45,7 @@ class _MeScreenState extends State<MeScreen> {
   @override
   void initState() {
     super.initState();
+    _name.addListener(() => setState(() {}));
     _load();
   }
 
@@ -126,109 +129,176 @@ class _MeScreenState extends State<MeScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ext = context.oppa;
+    final name = _name.text.trim().isEmpty ? "Your profile" : _name.text.trim();
     return Scaffold(
-      appBar: AppBar(title: const Text("Me")),
+      appBar: AppBar(
+        title: const Text("My Profile"),
+        actions: [
+          IconButton(
+            tooltip: "Save profile",
+            onPressed: _save,
+            icon: const Icon(Icons.check_rounded),
+          ),
+        ],
+      ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
           if (_state is ViewError)
             StateViews.error((_state as ViewError).message, onRetry: _load),
-          TextField(
-            controller: _name,
-            decoration: const InputDecoration(labelText: "Display name"),
-            maxLength: 80,
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _about,
-            decoration: const InputDecoration(labelText: "About"),
-            maxLength: 280,
-          ),
-          const SizedBox(height: 12),
-          FilledButton(onPressed: _save, child: const Text("Save profile")),
-          const SizedBox(height: 24),
-          Text("OPPA ID", style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(
-            "Your unique name on OPPA — people find and add you with it.",
-            style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _oppaId,
-            maxLength: 32,
-            enabled: !_oppaIdBusy,
-            inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp("[a-zA-Z0-9_]")),
-            ],
-            decoration: InputDecoration(
-              labelText: _currentOppaId == null
-                  ? "Choose your OPPA ID"
-                  : "Your OPPA ID",
-              prefixText: "oppa.com/ ",
-              helperText: "3–32 characters, starts with a letter",
-            ),
-          ),
-          if (_oppaIdMessage != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(_oppaIdMessage!,
-                  style: theme.textTheme.bodySmall),
-            ),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: _oppaIdBusy ? null : _saveOppaId,
-            child: _oppaIdBusy
-                ? const SizedBox(
-                    width: 18, height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : Text(_currentOppaId == null
-                    ? "Claim OPPA ID"
-                    : "Change OPPA ID"),
-          ),
-          const SizedBox(height: 24),
-          Text("Appearance", style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Card(
-            child: RadioGroup<OppaThemeId>(
-              groupValue: widget.themeId,
-              onChanged: (v) {
-                if (v != null) widget.onThemeChanged(v);
-              },
-              child: Column(
-                children: [
-                  for (final t in OppaThemeId.values)
-                    RadioListTile<OppaThemeId>(
-                      title: Text(oppaTokens[t]!.name),
-                      value: t,
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text("Security", style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          const Card(
+          Center(
             child: Column(
               children: [
-                ListTile(
-                  leading: Icon(Icons.phonelink_lock_outlined),
-                  title: Text("Devices are bound to your account"),
-                  subtitle: Text("Sessions only work on registered devices."),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        color: ext.gradient[0].withValues(alpha: 0.6), width: 2),
+                    boxShadow: [
+                      BoxShadow(
+                          color: ext.glow.withValues(alpha: 0.35),
+                          blurRadius: 26,
+                          spreadRadius: 1),
+                    ],
+                  ),
+                  child: OppaAvatar(name: name, size: 84),
                 ),
-                ListTile(
-                  leading: Icon(Icons.key_outlined),
-                  title: Text("Sensitive actions need step-up"),
-                  subtitle:
-                      Text("Transfers and reversals require device verification."),
+                const SizedBox(height: 14),
+                Text(name, style: theme.textTheme.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  _currentOppaId == null ? "No OPPA ID yet" : "@$_currentOppaId",
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(color: ext.gradient[0], fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const OppaSectionTitle("Profile"),
+          OppaPanel(
+            padding: const EdgeInsets.all(16),
+            color: ext.elevated,
+            child: Column(
+              children: [
+                TextField(
+                  controller: _name,
+                  maxLength: 80,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: "Display name",
+                    prefixIcon: Icon(Icons.badge_outlined),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _about,
+                  maxLength: 280,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: "About",
+                    prefixIcon: Icon(Icons.notes_rounded),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OppaGradientButton(
+                  label: "Save profile",
+                  icon: Icons.check_rounded,
+                  onPressed: _save,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const OppaSectionTitle("OPPA ID"),
+          OppaPanel(
+            padding: const EdgeInsets.all(16),
+            color: ext.elevated,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  "Your unique name on OPPA — people find and add you with it.",
+                  style: theme.textTheme.bodySmall?.copyWith(color: ext.muted),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _oppaId,
+                  maxLength: 32,
+                  enabled: !_oppaIdBusy,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp("[a-zA-Z0-9_]")),
+                  ],
+                  decoration: InputDecoration(
+                    labelText: _currentOppaId == null
+                        ? "Choose your OPPA ID"
+                        : "Your OPPA ID",
+                    prefixText: "@",
+                    prefixStyle: TextStyle(
+                        color: ext.gradient[0],
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16),
+                    helperText: "3–32 characters, starts with a letter",
+                  ),
+                ),
+                if (_oppaIdMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 4),
+                    child: Text(_oppaIdMessage!,
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: ext.gradient[0])),
+                  ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _oppaIdBusy ? null : _saveOppaId,
+                  icon: _oppaIdBusy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.alternate_email_rounded),
+                  label: Text(_currentOppaId == null
+                      ? "Claim OPPA ID"
+                      : "Change OPPA ID"),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const OppaSectionTitle("Appearance"),
+          ThemePicker(
+            selected: widget.themeId,
+            onThemeChanged: widget.onThemeChanged,
+          ),
+          const SizedBox(height: 24),
+          const OppaSectionTitle("Security"),
+          OppaPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            color: ext.elevated,
+            child: Column(
+              children: [
+                const _InfoRow(
+                  icon: Icons.phonelink_lock_outlined,
+                  title: "Devices are bound to your account",
+                  subtitle: "Sessions only work on registered devices.",
+                ),
+                Divider(height: 1, color: ext.border),
+                const _InfoRow(
+                  icon: Icons.key_outlined,
+                  title: "Sensitive actions need step-up",
+                  subtitle: "Transfers and reversals require device verification.",
                 ),
               ],
             ),
           ),
           const SizedBox(height: 24),
           OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: theme.colorScheme.error,
+              side: BorderSide(color: theme.colorScheme.error.withValues(alpha: 0.4)),
+            ),
             onPressed: () async {
               final confirmed = await showDialog<bool>(
                 context: context,
@@ -241,6 +311,9 @@ class _MeScreenState extends State<MeScreen> {
                         onPressed: () => Navigator.pop(context, false),
                         child: const Text("Cancel")),
                     FilledButton(
+                        style: FilledButton.styleFrom(
+                            backgroundColor: theme.colorScheme.error,
+                            foregroundColor: Colors.white),
                         onPressed: () => Navigator.pop(context, true),
                         child: const Text("Sign out")),
                   ],
@@ -248,8 +321,44 @@ class _MeScreenState extends State<MeScreen> {
               );
               if (confirmed == true) await widget.onSignOut();
             },
-            icon: const Icon(Icons.logout),
+            icon: const Icon(Icons.logout_rounded),
             label: const Text("Sign out"),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({required this.icon, required this.title, required this.subtitle});
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ext = context.oppa;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        children: [
+          OppaIconBadge(icon: icon, size: 42),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: theme.textTheme.bodyLarge
+                        ?.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(color: ext.muted)),
+              ],
+            ),
           ),
         ],
       ),
@@ -330,7 +439,7 @@ class _BusinessScreenState extends State<BusinessScreen> {
       appBar: AppBar(title: const Text("Business")),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _onboard,
-        icon: const Icon(Icons.add_business),
+        icon: const Icon(Icons.add_business_rounded),
         label: const Text("New store"),
       ),
       body: RefreshIndicator(
@@ -338,13 +447,15 @@ class _BusinessScreenState extends State<BusinessScreen> {
         child: switch (_state) {
           ViewLoading() => const StateViews.loading(),
           ViewOffline() => const StateViews.empty(
-              "Offline — your store data loads when you reconnect"),
+              "Offline — your store data loads when you reconnect",
+              icon: Icons.cloud_off_rounded),
           ViewError(:final message) => StateViews.error(message, onRetry: _load),
           ViewReady<Map>() => _businesses().isEmpty
               ? const StateViews.empty(
-                  "No store yet — create one to start selling on OPPA")
+                  "No store yet — create one to start selling on OPPA",
+                  icon: Icons.storefront_outlined)
               : ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                   children: [
                     for (final b in _businesses())
                       _BusinessCard(
@@ -377,23 +488,43 @@ class _BusinessCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ext = context.oppa;
     final id = "${business["id"] ?? ""}";
     final name = "${business["name"] ?? "Store"}";
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: OppaPanel(
         padding: const EdgeInsets.all(16),
+        color: ext.elevated,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(name, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text("Business account", style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
-            const SizedBox(height: 12),
+            Row(
+              children: [
+                const OppaIconBadge(
+                    icon: Icons.storefront_rounded, color: Color(0xFFFF8A4C)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 2),
+                      Text("Business account",
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(color: ext.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
             // The Business app is its own surface with merchant navigation —
             // not consumer tabs with extra buttons.
-            FilledButton.icon(
+            OppaGradientButton(
+              label: "Open Business app",
+              icon: Icons.arrow_forward_rounded,
+              height: 48,
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => BusinessApp(
                       session: session,
@@ -401,8 +532,6 @@ class _BusinessCard extends StatelessWidget {
                       connectivity: connectivity,
                       initialBusinessId: id,
                       initialBusinessName: name))),
-              icon: const Icon(Icons.storefront_outlined),
-              label: const Text("Open Business app"),
             ),
           ],
         ),
@@ -472,6 +601,7 @@ class _BusinessNameDialogState extends State<_BusinessNameDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ext = context.oppa;
     return AlertDialog(
       title: const Text("Name your business"),
       content: Column(
@@ -479,8 +609,7 @@ class _BusinessNameDialogState extends State<_BusinessNameDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text("What is your store called?",
-              style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.7))),
+              style: theme.textTheme.bodyMedium?.copyWith(color: ext.muted)),
           const SizedBox(height: 16),
           SegmentedButton<bool>(
             segments: const [
@@ -499,15 +628,23 @@ class _BusinessNameDialogState extends State<_BusinessNameDialog> {
             Center(
               child: GestureDetector(
                 onTap: _toggleListen,
-                child: CircleAvatar(
-                  radius: 32,
-                  backgroundColor: _listening
-                      ? theme.colorScheme.primary.withValues(alpha: 0.2)
-                      : theme.colorScheme.surfaceContainerHighest,
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: _listening ? ext.brandGradient : null,
+                    color: _listening ? null : ext.elevated,
+                    border: Border.all(
+                        color: _listening
+                            ? Colors.transparent
+                            : ext.gradient[0].withValues(alpha: 0.5),
+                        width: 1.5),
+                  ),
                   child: Icon(
-                    _listening ? Icons.stop : Icons.mic_rounded,
-                    size: 30,
-                    color: _listening ? theme.colorScheme.primary : null,
+                    _listening ? Icons.stop_rounded : Icons.mic_rounded,
+                    size: 32,
+                    color: _listening ? Colors.white : ext.gradient[0],
                   ),
                 ),
               ),

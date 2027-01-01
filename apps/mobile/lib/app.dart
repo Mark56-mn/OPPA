@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
 import "core/api_client.dart";
@@ -38,7 +38,7 @@ class _OppaAppState extends State<OppaApp> {
   late final CallsRepository calls;
   late final NotificationsRepository notifications;
   late final BusinessRepository business;
-  OppaThemeId themeId = OppaThemeId.fluidAfrica;
+  OppaThemeId themeId = OppaThemeId.pulse;
   StreamSubscription<ConnectState>? _connectivitySub;
 
   @override
@@ -89,7 +89,8 @@ class _OppaAppState extends State<OppaApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: "OPPA",
-      theme: buildOppaTheme(oppaTokens[themeId]!, brightness: Brightness.dark),
+      theme: buildOppaTheme(oppaTokens[themeId]!),
+      debugShowCheckedModeBanner: false,
       home: session.phase == AuthPhase.authenticated
           ? HomeShell(
               session: session,

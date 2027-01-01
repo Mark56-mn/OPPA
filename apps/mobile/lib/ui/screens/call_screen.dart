@@ -1,8 +1,10 @@
 import "dart:async";
 
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 import "../../data/repositories.dart";
+import "../../design/oppa_themes.dart";
+import "../widgets/oppa_ui.dart";
 
 /// OPPA-native incoming/outgoing call screen (Stage L/R).
 ///
@@ -168,75 +170,115 @@ class _CallScreenState extends State<CallScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ext = context.oppa;
+    final isIncoming = _phase == CallPhase.ringing && !widget.isCaller;
     return Scaffold(
-      backgroundColor: theme.colorScheme.surfaceContainerHighest,
-      body: SafeArea(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Spacer(),
-            CircleAvatar(
-              radius: 44,
-              child: Icon(_phaseIcon, size: 40),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              widget.kind == "video" ? "Video call" : "Voice call",
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            Text(_status, style: theme.textTheme.bodyMedium),
-            if (_phase == CallPhase.active)
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Text(
-                  "Media quality adapts automatically on weak networks.\nToggle to audio-only if video stutters.",
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6)),
-                ),
-              ),
-            const Spacer(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+      body: OppaBackdrop(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
               children: [
-                if (_phase == CallPhase.ringing && !widget.isCaller) ...[
-                  _CallButton(
-                    icon: Icons.call_end_outlined,
-                    label: "Decline",
-                    color: theme.colorScheme.error,
-                    onPressed: _decline,
+                const Spacer(flex: 2),
+                // Contact medallion with glow
+                Container(
+                  width: 148,
+                  height: 148,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(colors: [
+                      ext.gradient[0].withValues(alpha: 0.35),
+                      ext.glow.withValues(alpha: 0.08),
+                    ]),
                   ),
-                  const SizedBox(width: 24),
-                  _CallButton(
-                    icon: Icons.call_outlined,
-                    label: "Answer",
-                    color: theme.colorScheme.primary,
-                    onPressed: _answer,
+                  child: Center(
+                    child: Container(
+                      width: 108,
+                      height: 108,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: ext.brandGradient,
+                        boxShadow: [
+                          BoxShadow(
+                              color: ext.glow.withValues(alpha: 0.5),
+                              blurRadius: 36,
+                              spreadRadius: 2),
+                        ],
+                      ),
+                      child: Icon(_phaseIcon, size: 46, color: Colors.white),
+                    ),
                   ),
-                ] else if (_phase == CallPhase.ringing && widget.isCaller) ...[
-                  _CallButton(
-                    icon: Icons.call_end_outlined,
-                    label: "Cancel",
-                    color: theme.colorScheme.error,
-                    onPressed: _hangUp,
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  widget.kind == "video" ? "Video call" : "Voice call",
+                  style: theme.textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  _status,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    color: isIncoming ? theme.colorScheme.secondary : ext.muted,
+                    fontWeight: FontWeight.w600,
                   ),
-                ] else if (_phase == CallPhase.active ||
-                    _phase == CallPhase.connecting) ...[
-                  _CallButton(
-                    icon: Icons.call_end_outlined,
-                    label: "End",
-                    color: theme.colorScheme.error,
-                    onPressed: _hangUp,
+                ),
+                if (_phase == CallPhase.active)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      "Media quality adapts automatically on weak networks.\nToggle to audio-only if video stutters.",
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(color: ext.muted),
+                    ),
                   ),
-                ] else ...[
-                  Text(_endReason ?? "Call ended",
-                      style: theme.textTheme.bodyMedium),
-                ],
+                const Spacer(flex: 3),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (_phase == CallPhase.ringing && !widget.isCaller) ...[
+                      _CallButton(
+                        icon: Icons.call_end_outlined,
+                        label: "Decline",
+                        color: theme.colorScheme.error,
+                        onPressed: _decline,
+                      ),
+                      const SizedBox(width: 40),
+                      _CallButton(
+                        icon: Icons.call_outlined,
+                        label: "Answer",
+                        color: ext.success,
+                        gradient: true,
+                        onPressed: _answer,
+                      ),
+                    ] else if (_phase == CallPhase.ringing && widget.isCaller) ...[
+                      _CallButton(
+                        icon: Icons.call_end_outlined,
+                        label: "Cancel",
+                        color: theme.colorScheme.error,
+                        onPressed: _hangUp,
+                      ),
+                    ] else if (_phase == CallPhase.active ||
+                        _phase == CallPhase.connecting) ...[
+                      _CallButton(
+                        icon: Icons.call_end_outlined,
+                        label: "End",
+                        color: theme.colorScheme.error,
+                        onPressed: _hangUp,
+                      ),
+                    ] else ...[
+                      OppaPill(
+                        label: _endReason ?? "Call ended",
+                        color: ext.muted,
+                        icon: Icons.call_end_outlined,
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 44),
               ],
             ),
-            const SizedBox(height: 32),
-          ],
+          ),
         ),
       ),
     );
@@ -249,29 +291,49 @@ class _CallButton extends StatelessWidget {
     required this.label,
     required this.color,
     required this.onPressed,
+    this.gradient = false,
   });
 
   final IconData icon;
   final String label;
   final Color color;
   final VoidCallback onPressed;
+  final bool gradient;
 
   @override
   Widget build(BuildContext context) {
+    final ext = context.oppa;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton.filledTonal(
-          onPressed: onPressed,
-          icon: Icon(icon, size: 30),
-          style: IconButton.styleFrom(
-            backgroundColor: color.withValues(alpha: 0.18),
-            foregroundColor: color,
-            minimumSize: const Size(64, 64),
+        Container(
+          width: 72,
+          height: 72,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: gradient ? ext.brandGradient : null,
+            color: gradient ? null : color.withValues(alpha: 0.16),
+            border: Border.all(
+                color: gradient ? Colors.transparent : color.withValues(alpha: 0.45),
+                width: 1.2),
+            boxShadow: [
+              BoxShadow(
+                  color: (gradient ? ext.glow : color).withValues(alpha: 0.35),
+                  blurRadius: 22,
+                  offset: const Offset(0, 8)),
+            ],
+          ),
+          child: IconButton(
+            onPressed: onPressed,
+            icon: Icon(icon, size: 30, color: gradient ? Colors.white : color),
           ),
         ),
-        const SizedBox(height: 4),
-        Text(label, style: Theme.of(context).textTheme.labelSmall),
+        const SizedBox(height: 8),
+        Text(label,
+            style: Theme.of(context)
+                .textTheme
+                .labelMedium
+                ?.copyWith(fontWeight: FontWeight.w700, color: ext.muted)),
       ],
     );
   }

@@ -91,7 +91,10 @@ export class FailoverSmsGateway implements SmsProvider {
       };
     }
 
-    const challengeId = this.options?.challengeId;
+    // Prefer the challenge carried by this send (OTP requests create the
+    // challenge after the gateway is built); fall back to the constructor
+    // option for callers that still bind one gateway per challenge.
+    const challengeId = input.challengeId ?? this.options?.challengeId;
     const maxPerMinute = this.options?.maxAttemptsPerMinute ?? env.smsMaxAttemptsPerMinute;
 
     // Durable rate budget per challenge: no matter how many times the caller

@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 import "../core/connectivity_service.dart";
 import "../core/outbound_queue.dart";
@@ -6,6 +6,7 @@ import "../core/session_store.dart";
 import "../data/repositories.dart";
 import "../design/oppa_themes.dart";
 import "widgets/common.dart";
+import "widgets/oppa_ui.dart";
 import "screens/business_app.dart";
 import "screens/chat_screens.dart";
 import "screens/home_screens.dart";
@@ -121,7 +122,8 @@ class HomeShell extends StatelessWidget {
                                     conversation: c,
                                     messages: messages,
                                     calls: calls,
-                                    connectivity: connectivity))),
+                                    connectivity: connectivity,
+                                    profiles: profiles))),
                       ),
                       WalletScreen(
                           wallet: wallet,
@@ -138,17 +140,128 @@ class HomeShell extends StatelessWidget {
                 ],
               ),
             ),
-            bottomNavigationBar: const TabBar(
-              tabs: [
-                Tab(icon: Icon(Icons.home_outlined), text: "Home"),
-                Tab(icon: Icon(Icons.chat_bubble_outline), text: "Chats"),
-                Tab(icon: Icon(Icons.account_balance_wallet_outlined), text: "Wallet"),
-                Tab(icon: Icon(Icons.person_outline), text: "Me"),
-              ],
+            bottomNavigationBar: Builder(
+              builder: (navContext) {
+                final controller = DefaultTabController.of(navContext);
+                return AnimatedBuilder(
+                  animation: controller,
+                  builder: (_, __) => _OppaBottomBar(
+                    currentIndex: controller.index,
+                    onTap: controller.animateTo,
+                  ),
+                );
+              },
             ),
           ),
         );
       },
+    );
+  }
+}
+
+class _OppaBottomBar extends StatelessWidget {
+  const _OppaBottomBar({required this.currentIndex, required this.onTap});
+
+  final int currentIndex;
+  final void Function(int) onTap;
+
+  static const _items = <(IconData, IconData, String)>[
+    (Icons.home_outlined, Icons.home_rounded, "Home"),
+    (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, "Chats"),
+    (Icons.account_balance_wallet_outlined, Icons.account_balance_wallet_rounded, "Wallet"),
+    (Icons.person_outline_rounded, Icons.person_rounded, "Me"),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = context.oppa;
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border(top: BorderSide(color: ext.border, width: 1)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+          child: Row(
+            children: [
+              for (var i = 0; i < _items.length; i++)
+                Expanded(
+                  child: _NavItem(
+                    icon: _items[i].$1,
+                    activeIcon: _items[i].$2,
+                    label: _items[i].$3,
+                    active: currentIndex == i,
+                    onTap: () => onTap(i),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ext = context.oppa;
+    final color = active ? ext.gradient[0] : ext.muted;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 48,
+              height: 30,
+              decoration: BoxDecoration(
+                color: active ? ext.gradient[0].withValues(alpha: 0.18) : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: active
+                    ? [
+                        BoxShadow(
+                          color: ext.glow.withValues(alpha: 0.25),
+                          blurRadius: 12,
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Icon(active ? activeIcon : icon, size: 22, color: color),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -170,7 +283,7 @@ Future<void> showWorkspaceSwitcher(
     context: context,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (sheetContext) => _WorkspaceSwitcherSheet(
       business: business,
@@ -287,27 +400,31 @@ class _WorkspaceSwitcherSheetState extends State<_WorkspaceSwitcherSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ext = context.oppa;
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text("Switch workspace",
-                style: theme.textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700)),
+            Text("Switch workspace", style: theme.textTheme.titleLarge),
             const SizedBox(height: 4),
             Text("Your Personal and Business spaces stay separate.",
-                style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.6))),
+                style: theme.textTheme.bodySmall?.copyWith(color: ext.muted)),
             const SizedBox(height: 16),
-            Card(
+            OppaPanel(
+              padding: const EdgeInsets.all(8),
+              color: ext.elevated,
               child: ListTile(
-                leading: const Icon(Icons.person_outline),
+                leading: const OppaIconBadge(icon: Icons.person_rounded),
                 title: const Text("Personal"),
                 subtitle: const Text("Chats, wallet, calls, settings"),
-                trailing: const Icon(Icons.check, color: Colors.green),
+                trailing: OppaPill(
+                  label: "Active",
+                  color: ext.success,
+                  icon: Icons.check_rounded,
+                ),
                 onTap: () => Navigator.pop(context),
               ),
             ),
@@ -319,25 +436,29 @@ class _WorkspaceSwitcherSheetState extends State<_WorkspaceSwitcherSheet> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.all(8),
-                child: Column(children: [
-                  StateViews.error(_error!, onRetry: _load),
-                ]),
+                child: StateViews.error(_error!, onRetry: _load),
               ),
-            for (final b in _businesses)
-              Card(
+            for (final b in _businesses) ...[
+              const SizedBox(height: 8),
+              OppaPanel(
+                padding: const EdgeInsets.all(8),
+                color: ext.elevated,
                 child: ListTile(
-                  leading: const Icon(Icons.storefront_outlined),
+                  leading: const OppaIconBadge(
+                      icon: Icons.storefront_rounded, color: Color(0xFFFF8A4C)),
                   title: Text("${b["name"] ?? "Business"}"),
                   subtitle: const Text("Business workspace"),
+                  trailing: Icon(Icons.chevron_right_rounded, color: ext.muted),
                   onTap: () => widget.openBusiness(context,
                       id: "${b["id"] ?? ""}",
                       name: "${b["name"] ?? "Business"}"),
                 ),
               ),
-            const SizedBox(height: 8),
+            ],
+            const SizedBox(height: 14),
             OutlinedButton.icon(
               onPressed: _createBusiness,
-              icon: const Icon(Icons.add_business),
+              icon: const Icon(Icons.add_business_rounded),
               label: const Text("Create a Business"),
             ),
           ],

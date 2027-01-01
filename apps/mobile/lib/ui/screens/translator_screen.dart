@@ -1,8 +1,10 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 import "../../core/translation_service.dart";
 import "../../core/voice_service.dart";
 import "../../data/repositories.dart";
+import "../../design/oppa_themes.dart";
+import "../widgets/oppa_ui.dart";
 
 /// OPPA Translator — voice-first translation for market women and
 /// non-literate users. Flow (matches the approved UI):
@@ -177,9 +179,10 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ext = context.oppa;
     return Scaffold(
       appBar: AppBar(
-        title: const Text("OPPA Translator"),
+        title: const Text("Translator"),
         actions: [
           IconButton(
             tooltip: _autoSpeak ? "Auto-speak on" : "Auto-speak off",
@@ -194,107 +197,121 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Language pickers
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _LanguageDropdown(
-                        label: "Speak",
-                        value: _fromCode,
-                        includeAuto: true,
-                        onChanged: (v) {
-                          if (v != null) setState(() => _fromCode = v);
-                        },
-                      ),
+            OppaPanel(
+              padding: const EdgeInsets.all(14),
+              color: ext.elevated,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _LanguageDropdown(
+                      label: "Speak",
+                      value: _fromCode,
+                      includeAuto: true,
+                      onChanged: (v) {
+                        if (v != null) setState(() => _fromCode = v);
+                      },
                     ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: IconButton.outlined(
-                        onPressed: () => setState(() {
-                          final next = _fromCode == "auto" ? "en" : _fromCode;
-                          _fromCode = _toCode;
-                          _toCode = next;
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: IconButton.outlined(
+                      onPressed: () => setState(() {
+                        final next = _fromCode == "auto" ? "en" : _fromCode;
+                        _fromCode = _toCode;
+                        _toCode = next;
+                        _translate();
+                      }),
+                      icon: const Icon(Icons.swap_horiz_rounded),
+                    ),
+                  ),
+                  Expanded(
+                    child: _LanguageDropdown(
+                      label: "Translate to",
+                      value: _toCode,
+                      includeAuto: false,
+                      onChanged: (v) {
+                        if (v != null) {
+                          setState(() => _toCode = v);
                           _translate();
-                        }),
-                        icon: const Icon(Icons.swap_horiz),
-                      ),
+                        }
+                      },
                     ),
-                    Expanded(
-                      child: _LanguageDropdown(
-                        label: "Translate to",
-                        value: _toCode,
-                        includeAuto: false,
-                        onChanged: (v) {
-                          if (v != null) {
-                            setState(() => _toCode = v);
-                            _translate();
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),
             // Input area
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          _listening ? "Listening…" : "Speak or type",
-                          style: theme.textTheme.titleSmall?.copyWith(
-                              color: _listening
-                                  ? theme.colorScheme.primary
-                                  : null),
-                        ),
-                        const Spacer(),
-                        if (_listening)
-                          const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2)),
-                      ],
-                    ),
-                    TextField(
-                      controller: _textController,
-                      maxLines: 2,
-                      maxLength: 200,
-                      decoration: const InputDecoration(
-                        border: InputBorder.none,
-                        counterText: "",
-                        hintText: "Say or type what you want to translate",
+            OppaPanel(
+              padding: const EdgeInsets.all(16),
+              color: ext.elevated,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.record_voice_over_rounded,
+                          size: 18, color: ext.gradient[0]),
+                      const SizedBox(width: 8),
+                      Text(
+                        _listening ? "Listening…" : "Speak or type",
+                        style: theme.textTheme.titleSmall?.copyWith(
+                            color: _listening ? ext.gradient[0] : null),
                       ),
-                      onChanged: (_) {},
-                      onSubmitted: (_) => _translate(),
+                      const Spacer(),
+                      if (_listening)
+                        const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2)),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _textController,
+                    maxLines: 2,
+                    maxLength: 200,
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: theme.colorScheme.surface,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide(color: ext.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide(color: ext.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide(color: ext.gradient[0], width: 1.6),
+                      ),
+                      counterText: "",
+                      hintText: "Say or type what you want to translate",
                     ),
-                    Row(
-                      children: [
-                        FilledButton.icon(
-                          onPressed: _voice.canListen || _listening
-                              ? _toggleListen
-                              : null,
-                          icon: Icon(_listening
-                              ? Icons.stop
-                              : Icons.mic_rounded),
-                          label: Text(_listening ? "Stop" : "Speak"),
-                        ),
-                        const Spacer(),
-                        FilledButton.tonal(
-                          onPressed: _translate,
-                          child: const Text("Translate"),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
+                    onChanged: (_) {},
+                    onSubmitted: (_) => _translate(),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      OppaGradientButton(
+                        label: _listening ? "Stop" : "Speak",
+                        icon: _listening ? Icons.stop_rounded : Icons.mic_rounded,
+                        expand: false,
+                        height: 48,
+                        onPressed: _voice.canListen || _listening
+                            ? _toggleListen
+                            : null,
+                      ),
+                      const Spacer(),
+                      FilledButton.tonal(
+                        onPressed: _translate,
+                        child: const Text("Translate"),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 12),
@@ -306,58 +323,65 @@ class _TranslatorScreenState extends State<TranslatorScreen> {
               const SizedBox(height: 12),
             ],
             // Result
-            Card(
-              color: theme.colorScheme.surfaceContainerHighest,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: _result.input.isEmpty
-                    ? Text("Translation appears here",
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.5)))
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            "${OppaLanguage.byCode(_result.fromCode).flag} → ${OppaLanguage.byCode(_result.toCode).flag}",
-                            style: theme.textTheme.labelSmall,
-                          ),
-                          const SizedBox(height: 8),
-                          SelectableText(
-                            _result.output,
-                            style: theme.textTheme.headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              FilledButton.icon(
-                                onPressed: _playTranslation,
-                                icon: const Icon(Icons.volume_up_rounded),
-                                label: const Text("Play"),
-                              ),
-                              const SizedBox(width: 8),
-                              OutlinedButton.icon(
-                                onPressed: _sendToChat,
-                                icon: const Icon(Icons.send_outlined),
-                                label: const Text("Send to chat"),
-                              ),
-                            ],
-                          ),
-                          if (!_result.usedOfflineBook) ...[
-                            const SizedBox(height: 12),
-                            _HonestNote(
-                              icon: Icons.info_outline,
-                              text:
-                                  "No offline translation for this yet — showing your original words.",
-                              color: theme.colorScheme.secondary,
+            OppaPanel(
+              color: ext.elevated,
+              borderColor: ext.gradient[0].withValues(alpha: 0.45),
+              padding: const EdgeInsets.all(18),
+              child: _result.input.isEmpty
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.forum_outlined, color: ext.muted, size: 28),
+                        const SizedBox(height: 8),
+                        Text("Translation appears here",
+                            style: theme.textTheme.bodyMedium
+                                ?.copyWith(color: ext.muted)),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "${OppaLanguage.byCode(_result.fromCode).flag} → ${OppaLanguage.byCode(_result.toCode).flag}",
+                          style: theme.textTheme.labelSmall?.copyWith(color: ext.muted),
+                        ),
+                        const SizedBox(height: 8),
+                        SelectableText(
+                          _result.output,
+                          style: theme.textTheme.headlineSmall
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            OppaGradientButton(
+                              label: "Play",
+                              icon: Icons.volume_up_rounded,
+                              expand: false,
+                              height: 46,
+                              onPressed: _playTranslation,
+                            ),
+                            const SizedBox(width: 10),
+                            OutlinedButton.icon(
+                              onPressed: _sendToChat,
+                              icon: const Icon(Icons.send_outlined, size: 18),
+                              label: const Text("Send to chat"),
                             ),
                           ],
+                        ),
+                        if (!_result.usedOfflineBook) ...[
+                          const SizedBox(height: 12),
+                          _HonestNote(
+                            icon: Icons.info_outline,
+                            text:
+                                "No offline translation for this yet — showing your original words.",
+                            color: theme.colorScheme.secondary,
+                          ),
                         ],
-                      ),
-              ),
+                      ],
+                    ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
             Text("Quick phrases",
                 style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),

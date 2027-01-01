@@ -1,9 +1,11 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 import "../../core/connectivity_service.dart";
 import "../../core/session_store.dart";
 import "../../data/repositories.dart";
+import "../../design/oppa_themes.dart";
 import "../widgets/common.dart";
+import "../widgets/oppa_ui.dart";
 import "home_screens.dart" show SupportScreen;
 
 /// OPPA Business — the merchant surface. Deliberately a different app from
@@ -108,14 +110,6 @@ class _BusinessShellState extends State<BusinessShell> {
             2 => "Products",
             _ => "Business",
           }),
-          actions: [
-            if (_tab == 0)
-              IconButton(
-                tooltip: "Refresh",
-                onPressed: () {}, // dashboard auto-refreshes on pull
-                icon: const Icon(Icons.refresh_outlined),
-              ),
-          ],
         ),
         body: Column(
           children: [
@@ -207,6 +201,7 @@ class BusinessDashboardScreen extends StatefulWidget {
 class _BusinessDashboardScreenState extends State<BusinessDashboardScreen> {
   Map? _analytics;
   List<Map> _orders = const [];
+  int _productCount = 0;
   bool _loading = true;
   String? _error;
 
@@ -224,10 +219,12 @@ class _BusinessDashboardScreenState extends State<BusinessDashboardScreen> {
     final results = await Future.wait([
       widget.business.analytics(widget.businessId),
       widget.business.listOrders(widget.businessId, limit: 100),
+      widget.business.listProducts(widget.businessId),
     ]);
     if (!mounted) return;
     final a = results[0];
     final o = results[1];
+    final p = results[2];
     setState(() {
       _loading = false;
       _analytics = a.isSuccess && a.body is Map
@@ -239,6 +236,9 @@ class _BusinessDashboardScreenState extends State<BusinessDashboardScreen> {
               .map((e) => e.cast<String, dynamic>())
               .toList()
           : const [];
+      _productCount = p.isSuccess
+          ? (((p.body as Map?)?["products"] as List?) ?? const []).length
+          : 0;
       if (!a.isSuccess && !o.isSuccess) {
         _error = a.errorCode ?? o.errorCode ?? "Could not load dashboard";
       }
@@ -271,31 +271,51 @@ class _BusinessDashboardScreenState extends State<BusinessDashboardScreen> {
                         child: StateViews.error(_error!, onRetry: _load),
                       ),
                     // Revenue hero (real analytics: revenueMinor, ordersPaid).
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text("Today's revenue (all time)",
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.6))),
-                            const SizedBox(height: 4),
-                            Text(
-                              _naira(((_analytics?["revenueMinor"] as num?) ?? 0).toInt()),
-                              style: theme.textTheme.headlineMedium
-                                  ?.copyWith(fontWeight: FontWeight.w800),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              "${_analytics?["ordersPaid"] ?? 0} paid orders",
+                    OppaPanel(
+                      gradient: context.oppa.gradient,
+                      borderColor: Colors.white.withValues(alpha: 0.18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Expanded(
+                                child: OppaIconBadge(
+                                    icon: Icons.storefront_rounded,
+                                    color: Colors.white,
+                                    size: 46),
+                              ),
+                              OppaPill(
+                                  label: "Active",
+                                  color: Colors.white,
+                                  icon: Icons.verified_rounded),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Text(widget.businessName,
+                              style: theme.textTheme.titleMedium
+                                  ?.copyWith(color: Colors.white),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis),
+                          const SizedBox(height: 4),
+                          Text("Revenue · paid orders",
                               style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurface
-                                      .withValues(alpha: 0.6)),
-                            ),
-                          ],
-                        ),
+                                  color: Colors.white.withValues(alpha: 0.85))),
+                          const SizedBox(height: 4),
+                          Text(
+                            _naira(((_analytics?["revenueMinor"] as num?) ?? 0).toInt()),
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 32),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            "${_analytics?["ordersPaid"] ?? 0} paid orders · all time",
+                            style: theme.textTheme.bodySmall?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.85)),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -305,12 +325,14 @@ class _BusinessDashboardScreenState extends State<BusinessDashboardScreen> {
                             child: _MetricCard(
                                 label: "Orders",
                                 value: "${_analytics?["ordersTotal"] ?? _orders.length}",
+                                icon: Icons.receipt_long_rounded,
                                 onTap: widget.onOpenOrders)),
                         const SizedBox(width: 12),
                         Expanded(
                             child: _MetricCard(
                                 label: "Products",
-                                value: "…",
+                                value: "$_productCount",
+                                icon: Icons.inventory_2_rounded,
                                 onTap: widget.onOpenProducts)),
                       ],
                     ),
@@ -321,6 +343,7 @@ class _BusinessDashboardScreenState extends State<BusinessDashboardScreen> {
                             child: _MetricCard(
                                 label: "Awaiting action",
                                 value: "$_pendingCount",
+                                icon: Icons.pending_actions_rounded,
                                 highlight: _pendingCount > 0,
                                 onTap: widget.onOpenOrders)),
                         const SizedBox(width: 12),
@@ -328,6 +351,7 @@ class _BusinessDashboardScreenState extends State<BusinessDashboardScreen> {
                             child: _MetricCard(
                                 label: "Customers",
                                 value: "$_customerCount",
+                                icon: Icons.people_alt_rounded,
                                 onTap: widget.onOpenMore)),
                       ],
                     ),
@@ -360,16 +384,47 @@ class _BusinessDashboardScreenState extends State<BusinessDashboardScreen> {
                       const StateViews.empty(
                           "No orders yet — share your store with customers"),
                     for (final o in _orders.take(5))
-                      Card(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        child: ListTile(
-                          onTap: widget.onOpenOrders,
-                          title: Text(_orderRef(o)),
-                          subtitle: Text(
-                              "${_naira((o["amountMinor"] as num? ?? 0).toInt())} · ${o["status"] ?? "?"}"),
-                          trailing: Icon(
-                            Icons.chevron_right,
-                            color: _statusColor(context, "${o["status"] ?? ""}"),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: OppaPanel(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                          radius: 18,
+                          color: context.oppa.elevated,
+                          child: InkWell(
+                            onTap: widget.onOpenOrders,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Row(
+                              children: [
+                                OppaIconBadge(
+                                  icon: Icons.receipt_long_rounded,
+                                  color: _statusColor(context, "${o["status"] ?? ""}"),
+                                  size: 42,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(_orderRef(o),
+                                          style: theme.textTheme.bodyLarge
+                                              ?.copyWith(fontWeight: FontWeight.w700),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                          _naira((o["amountMinor"] as num? ?? 0).toInt()),
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(fontWeight: FontWeight.w700)),
+                                    ],
+                                  ),
+                                ),
+                                OppaPill(
+                                  label: "${o["status"] ?? "?"}",
+                                  color: _statusColor(context, "${o["status"] ?? ""}"),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -384,37 +439,55 @@ class _MetricCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onTap,
+    this.icon,
     this.highlight = false,
   });
 
   final String label;
   final String value;
   final VoidCallback onTap;
+  final IconData? icon;
   final bool highlight;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Card(
-      color: highlight ? scheme.tertiary.withValues(alpha: 0.12) : null,
+    final ext = context.oppa;
+    return OppaPanel(
+      padding: const EdgeInsets.all(14),
+      radius: 20,
+      color: highlight
+          ? ext.warning.withValues(alpha: 0.12)
+          : ext.elevated,
+      borderColor: highlight ? ext.warning.withValues(alpha: 0.4) : ext.border,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(value,
-                  style: theme.textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              Text(label,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurface.withValues(alpha: 0.6))),
-            ],
-          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (icon != null)
+                  OppaIconBadge(
+                      icon: icon!,
+                      color: highlight ? ext.warning : ext.gradient[0],
+                      size: 36,
+                      iconSize: 18),
+                const Spacer(),
+                Icon(Icons.chevron_right_rounded, color: ext.muted, size: 18),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(value,
+                style: theme.textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 2),
+            Text(label,
+                style: theme.textTheme.bodySmall?.copyWith(color: ext.muted),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
+          ],
         ),
       ),
     );
@@ -553,19 +626,56 @@ class _BusinessProductsScreenState extends State<BusinessProductsScreen> {
                             "No products yet — add your first item so customers can order"),
                       ])
                     : ListView(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                         children: [
                           for (final p in _products)
-                            Card(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              child: ListTile(
-                                leading: const Icon(Icons.inventory_2_outlined),
-                                title: Text("${p["name"] ?? "Product"}"),
-                                subtitle: Text(
-                                    _naira((p["priceMinor"] as num? ?? 0).toInt())),
-                                trailing: "${p["status"] ?? ""}" == "archived"
-                                    ? const Chip(label: Text("Archived"))
-                                    : null,
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: OppaPanel(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 12),
+                                radius: 18,
+                                color: context.oppa.elevated,
+                                child: Row(
+                                  children: [
+                                    const OppaIconBadge(
+                                        icon: Icons.inventory_2_rounded,
+                                        color: Color(0xFFFF8A4C)),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text("${p["name"] ?? "Product"}",
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodyLarge
+                                                  ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                              _naira(oppaMinor(p["priceMinor"])),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodyMedium
+                                                  ?.copyWith(
+                                                      color: context
+                                                          .oppa.gradient[0],
+                                                      fontWeight:
+                                                          FontWeight.w800)),
+                                        ],
+                                      ),
+                                    ),
+                                    if ("${p["status"] ?? ""}" == "archived")
+                                      const OppaPill(
+                                          label: "Archived",
+                                          color: Color(0xFF9B97B8)),
+                                  ],
+                                ),
                               ),
                             ),
                         ],
@@ -708,30 +818,84 @@ class _BusinessOrdersScreenState extends State<BusinessOrdersScreen> {
                               padding: const EdgeInsets.all(16),
                               children: [
                                 for (final o in visible)
-                                  Card(
-                                    margin: const EdgeInsets.only(bottom: 8),
-                                    child: ListTile(
-                                      onTap: () => Navigator.of(context).push(
-                                        MaterialPageRoute(
-                                          builder: (_) => BusinessOrderDetailsScreen(
-                                              business: widget.business,
-                                              order: o),
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 10),
+                                    child: OppaPanel(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 12),
+                                      radius: 18,
+                                      color: context.oppa.elevated,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(14),
+                                        onTap: () => Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                BusinessOrderDetailsScreen(
+                                                    business: widget.business,
+                                                    order: o),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            OppaIconBadge(
+                                              icon: Icons.receipt_long_rounded,
+                                              color: _statusColor(context,
+                                                  "${o["status"] ?? ""}"),
+                                              size: 42,
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(_orderRef(o),
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .bodyLarge
+                                                          ?.copyWith(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700),
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow
+                                                          .ellipsis),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                      _naira((o["amountMinor"]
+                                                                  as num? ??
+                                                              0)
+                                                          .toInt()),
+                                                      style: Theme.of(context)
+                                                          .textTheme
+                                                          .bodyMedium
+                                                          ?.copyWith(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700)),
+                                                ],
+                                              ),
+                                            ),
+                                            if ("${o["status"] ?? ""}" == "paid")
+                                              FilledButton(
+                                                style: FilledButton.styleFrom(
+                                                    minimumSize:
+                                                        const Size(64, 40),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                            horizontal: 14)),
+                                                onPressed: () => _fulfill(o),
+                                                child: const Text("Fulfill"),
+                                              )
+                                            else
+                                              OppaPill(
+                                                label: "${o["status"] ?? "?"}",
+                                                color: _statusColor(context,
+                                                    "${o["status"] ?? ""}"),
+                                              ),
+                                          ],
                                         ),
                                       ),
-                                      title: Text(_orderRef(o)),
-                                      subtitle: Text(
-                                          _naira((o["amountMinor"] as num? ?? 0).toInt())),
-                                      trailing: switch ("${o["status"] ?? ""}") {
-                                        "paid" => FilledButton(
-                                            onPressed: () => _fulfill(o),
-                                            child: const Text("Fulfill")),
-                                        String s => Chip(
-                                            label: Text(s),
-                                            backgroundColor:
-                                                _statusColor(context, s)
-                                                    .withValues(alpha: 0.15),
-                                          ),
-                                      },
                                     ),
                                   ),
                               ],
@@ -769,30 +933,25 @@ class BusinessOrderDetailsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text("Amount",
-                      style: theme.textTheme.bodySmall?.copyWith(
-                          color:
-                              theme.colorScheme.onSurface.withValues(alpha: 0.6))),
-                  const SizedBox(height: 4),
-                  Text(
-                    _naira((order["amountMinor"] as num? ?? 0).toInt()),
-                    style: theme.textTheme.headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 8),
-                  Chip(
-                    label: Text(status),
-                    backgroundColor:
-                        _statusColor(context, status).withValues(alpha: 0.15),
-                  ),
-                ],
-              ),
+          OppaPanel(
+            gradient: context.oppa.gradient,
+            borderColor: Colors.white.withValues(alpha: 0.18),
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text("Order amount",
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: Colors.white.withValues(alpha: 0.85))),
+                const SizedBox(height: 4),
+                Text(
+                  _naira((order["amountMinor"] as num? ?? 0).toInt()),
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                      color: Colors.white, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                OppaPill(label: status, color: Colors.white),
+              ],
             ),
           ),
           const SizedBox(height: 16),

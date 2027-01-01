@@ -23,6 +23,9 @@ export interface SendSmsInput {
   message: string;
   senderId?: string;
   callbackUrl?: string;
+  /** OTP challenge this SMS belongs to. Used for the attempt ledger and
+   *  the per-challenge rate budget so every send is attributed. */
+  challengeId?: string;
 }
 
 export interface NormalizedSmsResult {

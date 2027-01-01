@@ -91,8 +91,8 @@ class VoiceService {
             onPartial(result.recognizedWords.trim());
           }
         },
-        localeId: localeId,
         listenOptions: stt.SpeechListenOptions(
+          localeId: localeId,
           partialResults: true,
           cancelOnError: true,
           listenMode: stt.ListenMode.dictation,
